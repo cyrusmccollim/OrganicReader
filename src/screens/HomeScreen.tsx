@@ -4,10 +4,9 @@ import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
 import { useLibrary } from '../context/LibraryContext';
-import { useAuth } from '../context/AuthContext';
 import { useDocumentPicker } from '../hooks/useDocumentPicker';
 import { formatLastOpened } from '../utils/formatDate';
-import { getUserInitials, calculateReadingTime, calculateStreak } from '../utils/readingStats';
+import { calculateReadingTime, calculateStreak } from '../utils/readingStats';
 import {
   Folder01Icon,
   KeyboardIcon,
@@ -47,14 +46,12 @@ function getGreeting() {
 interface Props {
   onOpenFile?: (file: LibraryFile) => void;
   onSelectOption?: (id: string) => void;
-  onNavigateToProfile?: () => void;
 }
 
-export function HomeScreen({ onOpenFile, onSelectOption, onNavigateToProfile }: Props) {
+export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { files } = useLibrary();
-  const { user } = useAuth();
   const { pickDocument } = useDocumentPicker();
 
   const weekActivity = useMemo(() => {
@@ -101,11 +98,8 @@ export function HomeScreen({ onOpenFile, onSelectOption, onNavigateToProfile }: 
       <View style={styles.headerRow}>
         <View>
           <Text style={styles.greeting}>{getGreeting()}</Text>
-          <Text style={styles.appName}>{user?.name?.split(' ')[0] || 'Reader'}</Text>
+          <Text style={styles.appName}>Reader</Text>
         </View>
-        <TouchableOpacity style={styles.avatarBubble} onPress={onNavigateToProfile} activeOpacity={0.8}>
-          <Text style={styles.avatarInitials}>{getUserInitials(user?.name)}</Text>
-        </TouchableOpacity>
       </View>
 
       {/* Streak + Stats row */}
@@ -230,17 +224,6 @@ function makeStyles(theme: Theme) {
     },
     greeting: { fontSize: 13, color: colors.textSecondary, marginBottom: 2 },
     appName: { fontSize: 24, fontWeight: '800', color: colors.primary },
-    avatarBubble: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      backgroundColor: colors.surface,
-      borderWidth: 1.5,
-      borderColor: colors.primary,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    avatarInitials: { fontSize: 14, fontWeight: '700', color: colors.primary },
     statsRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xxl },
     streakCard: {
       flex: 1,

@@ -1,15 +1,5 @@
 import { LibraryFile } from '../types';
 
-export function getUserInitials(name?: string): string {
-  if (!name) return 'EX'; // Default fallback
-  return name
-    .split(' ')
-    .map(part => part[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2) || 'EX';
-}
-
 export function calculateReadingTime(files: LibraryFile[]): string {
   if (!files || files.length === 0) return '0h';
 

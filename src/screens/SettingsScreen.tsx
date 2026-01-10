@@ -13,8 +13,6 @@ import {
 import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { useTheme } from '../ThemeContext';
 import { ACCENT_COLORS, Theme } from '../theme';
-import { useAuth } from '../context/AuthContext';
-import { getUserInitials } from '../utils/readingStats';
 import {
   ArrowRight01Icon,
   Clock01Icon,
@@ -25,31 +23,24 @@ import {
   Share01Icon,
   StarIcon,
   InformationCircleIcon,
-  UserCircleIcon,
   CheckmarkCircle01Icon,
-  Login01Icon,
 } from 'hugeicons-react-native';
 
 const DAILY_GOALS = ['30 min', '1 hr', '1.5 hr', '2 hr', '3 hr', 'No limit'];
 
 interface Props {
-  onShowProfile: () => void;
   onShowDeletedFiles: () => void;
-  onShowSignIn: () => void;
 }
 
-export function SettingsScreen({ onShowProfile, onShowDeletedFiles, onShowSignIn }: Props) {
+export function SettingsScreen({ onShowDeletedFiles }: Props) {
   const { theme, isDark, setIsDark, accent, setAccent } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { isSignedIn, user } = useAuth();
 
   const [suggestions, setSuggestions] = useState(true);
   const [notifications, setNotifications] = useState(true);
   const [dailyGoal, setDailyGoal] = useState('1 hr');
   const [showGoalPicker, setShowGoalPicker] = useState(false);
   const { translateY: goalTY, panResponder: goalPR } = useSwipeToDismiss(() => setShowGoalPicker(false));
-
-  const initials = getUserInitials(user?.name);
 
   return (
     <>
@@ -61,41 +52,6 @@ export function SettingsScreen({ onShowProfile, onShowDeletedFiles, onShowSignIn
         <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Settings</Text>
         </View>
-
-        {/* Profile - conditional on auth state */}
-        <Text style={styles.sectionTitle}>PROFILE</Text>
-        {isSignedIn && user ? (
-          <View style={styles.card}>
-            <TouchableOpacity style={styles.profileRow} onPress={onShowProfile}>
-              <View style={[styles.avatarSmall, { backgroundColor: theme.colors.surface, borderColor: theme.colors.primary }]}>
-                <Text style={[styles.avatarInitials, { color: theme.colors.primary }]}>{initials}</Text>
-              </View>
-              <View style={styles.profileInfo}>
-                <Text style={styles.profileName}>{user.name}</Text>
-                <Text style={styles.profileEmail} numberOfLines={1}>{user.email}</Text>
-              </View>
-              <ArrowRight01Icon size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.card}>
-            <View style={styles.signedOutRow}>
-              <UserCircleIcon size={40} color={theme.colors.textSecondary} />
-              <View style={styles.signedOutText}>
-                <Text style={styles.signedOutTitle}>Not signed in</Text>
-                <Text style={styles.signedOutSubtitle}>Sign in to sync your library.</Text>
-              </View>
-              <TouchableOpacity
-                style={[styles.signInBtn, { backgroundColor: theme.colors.primary }]}
-                onPress={onShowSignIn}
-                activeOpacity={0.82}
-              >
-                <Login01Icon size={16} color={theme.colors.darkBg} />
-                <Text style={[styles.signInBtnText, { color: theme.colors.darkBg }]}>Sign In</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
 
         {/* Reading */}
         <Text style={styles.sectionTitle}>READING</Text>
@@ -280,46 +236,6 @@ function makeStyles(theme: Theme) {
       marginBottom: spacing.lg,
       overflow: 'hidden',
     },
-    // Signed-in profile row
-    profileRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      gap: 12,
-    },
-    avatarSmall: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      borderWidth: 1.5,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    avatarInitials: { fontSize: 16, fontWeight: '700' },
-    profileInfo: { flex: 1 },
-    profileName: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-    profileEmail: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
-    // Signed-out profile row
-    signedOutRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 14,
-      paddingHorizontal: 14,
-      gap: 12,
-    },
-    signedOutText: { flex: 1 },
-    signedOutTitle: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
-    signedOutSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-    signInBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingVertical: 8,
-      paddingHorizontal: 14,
-      borderRadius: borderRadius.sm,
-    },
-    signInBtnText: { fontSize: 13, fontWeight: '700' },
     // Generic rows
     row: {
       flexDirection: 'row',

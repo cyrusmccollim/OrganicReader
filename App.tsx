@@ -4,10 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
 import PlaybackScreen from './src/screens/PlaybackScreen';
 import DeletedFilesScreen from './src/screens/DeletedFilesScreen';
-import SignInScreen from './src/screens/SignInScreen';
 import { ScanScreen } from './src/screens/ScanScreen';
 import { NavigationBar } from './src/components/NavigationBar';
 import { TextImportModal } from './src/components/TextImportModal';
@@ -15,7 +13,6 @@ import { TextEditModal } from './src/components/TextEditModal';
 import { LinkImportModal } from './src/components/LinkImportModal';
 import { ThemeProvider, useTheme } from './src/ThemeContext';
 import { LibraryProvider } from './src/context/LibraryContext';
-import { AuthProvider } from './src/context/AuthContext';
 import { PlaybackProvider } from './src/context/PlaybackContext';
 import { TTSProvider } from './src/context/TTSContext';
 import { useDocumentPicker } from './src/hooks/useDocumentPicker';
@@ -41,10 +38,8 @@ type Screen =
   | 'library'
   | 'profile'
   | 'add'
-  | 'userProfile'
   | 'playback'
   | 'deletedFiles'
-  | 'signIn'
   | 'scan';
 
 function AppContent() {
@@ -130,9 +125,7 @@ function AppContent() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       switch (currentScreen) {
         case 'playback':     setCurrentScreen('library'); return true;
-        case 'userProfile':  setCurrentScreen('profile'); return true;
         case 'deletedFiles': setCurrentScreen('profile'); return true;
-        case 'signIn':       setCurrentScreen('profile'); return true;
         case 'scan':         setCurrentScreen('home');    return true;
         default:             return false;
       }
@@ -142,27 +135,19 @@ function AppContent() {
 
   const showNavBar =
     currentScreen !== 'playback' &&
-    currentScreen !== 'userProfile' &&
     currentScreen !== 'deletedFiles' &&
-    currentScreen !== 'signIn' &&
     currentScreen !== 'scan';
 
   const renderScreen = () => {
     switch (currentScreen) {
       case 'home':
-        return <HomeScreen onOpenFile={openFile} onSelectOption={handleImportOption} onNavigateToProfile={() => setCurrentScreen('userProfile')} />;
+        return <HomeScreen onOpenFile={openFile} onSelectOption={handleImportOption} />;
       case 'library':
         return <LibraryScreen onOpenFile={openFile} />;
       case 'profile':
         return (
-          <SettingsScreen
-            onShowProfile={() => setCurrentScreen('userProfile')}
-            onShowDeletedFiles={() => setCurrentScreen('deletedFiles')}
-            onShowSignIn={() => setCurrentScreen('signIn')}
-          />
+          <SettingsScreen onShowDeletedFiles={() => setCurrentScreen('deletedFiles')} />
         );
-      case 'userProfile':
-        return <ProfileScreen onBack={() => setCurrentScreen('profile')} />;
       case 'playback':
         return (
           <PlaybackScreen
@@ -172,13 +157,6 @@ function AppContent() {
         );
       case 'deletedFiles':
         return <DeletedFilesScreen onBack={() => setCurrentScreen('profile')} />;
-      case 'signIn':
-        return (
-          <SignInScreen
-            onBack={() => setCurrentScreen('profile')}
-            onSignedIn={() => setCurrentScreen('profile')}
-          />
-        );
       case 'scan':
         return (
           <ScanScreen
@@ -257,13 +235,11 @@ export function App() {
   return (
     <ThemeProvider>
       <LibraryProvider>
-        <AuthProvider>
-          <PlaybackProvider>
-            <TTSProvider>
-              <AppContent />
-            </TTSProvider>
-          </PlaybackProvider>
-        </AuthProvider>
+        <PlaybackProvider>
+          <TTSProvider>
+            <AppContent />
+          </TTSProvider>
+        </PlaybackProvider>
       </LibraryProvider>
     </ThemeProvider>
   );
