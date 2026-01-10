@@ -41,7 +41,6 @@ import {
   Search01Icon,
   Delete01Icon,
   Settings01Icon,
-  Message02Icon,
   Cancel01Icon,
   ArrowUp01Icon,
   Edit02Icon,
@@ -101,7 +100,6 @@ function SilhouetteAvatar({ voiceLabel, borderColor }: { voiceLabel: string; bor
 interface Props {
   file: LibraryFile;
   onBack: () => void;
-  onBringToChat?: (file: LibraryFile) => void;
 }
 
 const FONTS: ReaderFont[] = ['System', 'Serif', 'Sans', 'Mono', 'Modern', 'Classic'];
@@ -261,7 +259,7 @@ function formatTime(ms: number) {
 
 const LANGUAGE_LABELS = getLanguageLabels();
 
-export function PlaybackScreen({ file, onBack, onBringToChat }: Props) {
+export function PlaybackScreen({ file, onBack }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { files, addBookmark, removeBookmark, updateProgress, markOpened, updateFile } = useLibrary();
@@ -817,13 +815,6 @@ export function PlaybackScreen({ file, onBack, onBringToChat }: Props) {
                   {editLoading ? 'Loading...' : 'Edit'}
                 </Text>
               </TouchableOpacity>
-              {onBringToChat && (
-                <TouchableOpacity style={[styles.actionRow, { backgroundColor: theme.colors.darkerBg }]}
-                  onPress={() => { setShowMore(false); onBringToChat(liveFile); }}>
-                  <Message02Icon size={20} color={theme.colors.textPrimary} />
-                  <Text style={[styles.actionText, { color: theme.colors.textPrimary }]}>Bring to Chat</Text>
-                </TouchableOpacity>
-              )}
             </View>
             <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary, marginTop: 20 }]}>PLAYER</Text>
             <View style={styles.settingsCard}>

@@ -7,14 +7,13 @@ import {
   BookOpen01Icon,
   Add01Icon,
   Settings01Icon,
-  Comment02Icon,
 } from 'hugeicons-react-native';
 import CreateModal from './CreateModal';
 import { LibraryFile } from '../types';
 
 interface NavigationBarProps {
-  currentScreen: 'home' | 'library' | 'profile' | 'chat';
-  onNavigate: (screen: 'home' | 'add' | 'library' | 'profile' | 'chat') => void;
+  currentScreen: 'home' | 'library' | 'profile';
+  onNavigate: (screen: 'home' | 'add' | 'library' | 'profile') => void;
   onOpenFile?: (file: LibraryFile) => void;
   onPickFiles?: () => Promise<LibraryFile | null>;
   onImportOption?: (id: string) => void;
@@ -90,17 +89,6 @@ export function NavigationBar({ currentScreen, onNavigate, onOpenFile, onPickFil
             <Add01Icon size={28} color={theme.colors.darkBg} />
           </View>
         </TouchableOpacity>
-
-        <View style={barStyles.navSlot}>
-          <NavItem
-            label="Chat"
-            IconComponent={Comment02Icon}
-            isActive={currentScreen === 'chat'}
-            onPress={() => onNavigate('chat')}
-            activeColor={theme.colors.primary}
-            inactiveColor={theme.colors.textSecondary}
-          />
-        </View>
 
         <View style={barStyles.navSlot}>
           <NavItem

@@ -3,7 +3,6 @@ import { StatusBar, StyleSheet, View, Alert, BackHandler } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
-import ChatScreen from './src/screens/ChatScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import PlaybackScreen from './src/screens/PlaybackScreen';
@@ -40,7 +39,6 @@ console.error = (...args: any[]) => {
 type Screen =
   | 'home'
   | 'library'
-  | 'chat'
   | 'profile'
   | 'add'
   | 'userProfile'
@@ -56,7 +54,6 @@ function AppContent() {
   const { pickAndRecognize } = useImageOCR();
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [playbackFile, setPlaybackFile] = useState<LibraryFile | null>(null);
-  const [chatInitialFile, setChatInitialFile] = useState<{ id: string; name: string } | null>(null);
 
   // Import modal states
   const [showTextImport, setShowTextImport] = useState(false);
@@ -156,8 +153,6 @@ function AppContent() {
         return <HomeScreen onOpenFile={openFile} onSelectOption={handleImportOption} onNavigateToProfile={() => setCurrentScreen('userProfile')} />;
       case 'library':
         return <LibraryScreen onOpenFile={openFile} />;
-      case 'chat':
-        return <ChatScreen initialAttachment={chatInitialFile ?? undefined} />;
       case 'profile':
         return (
           <SettingsScreen
@@ -173,10 +168,6 @@ function AppContent() {
           <PlaybackScreen
             file={playbackFile!}
             onBack={() => setCurrentScreen('library')}
-            onBringToChat={(f) => {
-              setChatInitialFile({ id: f.id, name: f.name });
-              setCurrentScreen('chat');
-            }}
           />
         );
       case 'deletedFiles':
@@ -221,12 +212,8 @@ function AppContent() {
         </View>
         {showNavBar && (
           <NavigationBar
-            currentScreen={currentScreen as 'home' | 'library' | 'profile' | 'chat'}
-            onNavigate={(screen) => {
-              // Clear pre-attached file when navigating to chat via the tab bar (not Bring to Chat)
-              if (screen === 'chat') setChatInitialFile(null);
-              setCurrentScreen(screen);
-            }}
+            currentScreen={currentScreen as 'home' | 'library' | 'profile'}
+            onNavigate={setCurrentScreen}
             onOpenFile={openFile}
             onPickFiles={handlePickFiles}
             onImportOption={handleImportOption}
