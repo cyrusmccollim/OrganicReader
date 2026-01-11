@@ -1,63 +1,49 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
+import { usePersistedState } from './hooks/usePersistedState';
+import { StorageKeys } from './services/StorageKeys';
+import { ACCENT_COLORS, AccentColor, Theme, buildTheme } from './theme';
 
-import { buildTheme, ACCENT_COLORS, AccentColor, Theme } from './theme';
-import { SettingsRepository } from './services/SettingsRepository';
-
-// ---------------------------------------------------------------------------
-// Context type
-// ---------------------------------------------------------------------------
-
-interface ThemeContextType {
-  theme: Theme;
+interface ThemeSettings {
   isDark: boolean;
-  setIsDark: (v: boolean) => void;
   accent: AccentColor;
-  setAccent: (v: AccentColor) => void;
 }
+
+interface ThemeContextType extends ThemeSettings {
+  theme: Theme;
+  updateTheme: (patch: Partial<ThemeSettings>) => void;
+}
+
+const DEFAULTS: ThemeSettings = { isDark: true, accent: ACCENT_COLORS[0] };
 
 const ThemeContext = createContext<ThemeContextType>(null!);
 
-// ---------------------------------------------------------------------------
-// Provider
-// ---------------------------------------------------------------------------
-
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Start with sensible defaults so the app renders correctly before the
-  // async storage load completes (typically < 50 ms - no visible flash).
-  const [isDark, setIsDarkState] = useState(true);
-  const [accent, setAccentState] = useState<AccentColor>(ACCENT_COLORS[0]);
+  const [settings, updateTheme] = usePersistedState(
+    StorageKeys.SETTINGS,
+    DEFAULTS,
+  );
 
-  const theme = useMemo(() => buildTheme(isDark, accent), [isDark, accent]);
-
-  // Load persisted settings on mount
-  useEffect(() => {
-    SettingsRepository.load().then(({ isDark: d, accent: a }) => {
-      setIsDarkState(d);
-      setAccentState(a);
-    });
-  }, []);
-
-  const setIsDark = (v: boolean): void => {
-    setIsDarkState(v);
-    SettingsRepository.save({ isDark: v, accent });
-  };
-
-  const setAccent = (v: AccentColor): void => {
-    setAccentState(v);
-    SettingsRepository.save({ isDark, accent: v });
-  };
+  const value = useMemo(
+    () => ({
+      ...settings,
+      theme: buildTheme(settings.isDark, settings.accent),
+      updateTheme,
+    }),
+    [settings, updateTheme],
+  );
 
   return (
-    <ThemeContext.Provider value={{ theme, isDark, setIsDark, accent, setAccent }}>
-      {children}
-    </ThemeContext.Provider>
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
-
 export function useTheme() {
   return useContext(ThemeContext);
+}
+
+/** The current theme plus a stylesheet built from it. Pass a module-level function. */
+export function useThemedStyles<T>(makeStyles: (theme: Theme) => T) {
+  const { theme } = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [makeStyles, theme]);
+  return { theme, styles };
 }

@@ -19,7 +19,6 @@ import { useDocumentPicker } from './src/hooks/useDocumentPicker';
 import { useTextFileCreator } from './src/hooks/useTextFileCreator';
 import { useImageOCR } from './src/hooks/useImageOCR';
 import { LibraryFile } from './src/types';
-import { initializeAsyncStorage } from './src/services/AsyncStorageInit';
 
 // Suppress console error for known Hugeicons library issue with props spreading into JSX
 const originalError = console.error;
@@ -226,12 +225,6 @@ function AppContent() {
 }
 
 export function App() {
-  useEffect(() => {
-    initializeAsyncStorage().catch(() => {
-      console.warn('AsyncStorage not available - app data will not persist');
-    });
-  }, []);
-
   return (
     <ThemeProvider>
       <LibraryProvider>

@@ -33,7 +33,7 @@ interface Props {
 }
 
 export function SettingsScreen({ onShowDeletedFiles }: Props) {
-  const { theme, isDark, setIsDark, accent, setAccent } = useTheme();
+  const { theme, isDark, accent, updateTheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   const [suggestions, setSuggestions] = useState(true);
@@ -91,7 +91,7 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
             </View>
             <Switch
               value={isDark}
-              onValueChange={setIsDark}
+              onValueChange={(v) => updateTheme({ isDark: v })}
               trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
               thumbColor={isDark ? theme.colors.darkerBg : '#ffffff'}
             />
@@ -112,7 +112,7 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
                     { backgroundColor: color.value },
                     accent.id === color.id && styles.swatchSelected,
                   ]}
-                  onPress={() => setAccent(color)}
+                  onPress={() => updateTheme({ accent: color })}
                 >
                   {accent.id === color.id && <View style={styles.swatchDot} />}
                 </TouchableOpacity>
