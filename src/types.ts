@@ -5,6 +5,8 @@ export interface ViewerHandle {
   clearSearch: () => void;
 }
 
+export type DocumentType = 'PDF' | 'DOCX' | 'TXT' | 'EPUB';
+
 export interface Bookmark {
   id: string;
   progress: number;
@@ -15,7 +17,7 @@ export interface Bookmark {
 export interface LibraryFile {
   id: string;
   name: string;
-  type: 'PDF' | 'DOCX' | 'TXT' | 'EPUB';
+  type: DocumentType;
   thumbnail: string;
   dateAdded: string;
   lastOpenedAt?: string; // ISO string

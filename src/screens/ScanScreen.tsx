@@ -2,7 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
-import MlKitTextRecognition from '@react-native-ml-kit/text-recognition';
+import { recognizeText } from '../services/ocr';
+import { pathToUri } from '../utils/fileUri';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { Cancel01Icon, Camera01Icon, FlashIcon } from 'hugeicons-react-native';
@@ -30,17 +31,9 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
         flash: flash,
       });
 
-      // Perform OCR on the captured image
-      const result = await MlKitTextRecognition.recognize(`file://${photo.path}`);
-
-      // Extract all text
-      let fullText = '';
-      for (const block of result.blocks) {
-        fullText += block.text + '\n';
-      }
-
-      if (fullText.trim()) {
-        onTextCaptured(fullText.trim());
+      const text = await recognizeText(pathToUri(photo.path));
+      if (text) {
+        onTextCaptured(text);
       } else {
         Alert.alert('No Text Found', 'Could not detect any text in the image. Try again with better lighting or focus.');
       }

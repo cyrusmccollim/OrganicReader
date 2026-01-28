@@ -15,9 +15,8 @@ import { ThemeProvider, useTheme } from './src/ThemeContext';
 import { LibraryProvider } from './src/context/LibraryContext';
 import { PlaybackProvider } from './src/context/PlaybackContext';
 import { TTSProvider } from './src/context/TTSContext';
-import { useDocumentPicker } from './src/hooks/useDocumentPicker';
-import { useTextFileCreator } from './src/hooks/useTextFileCreator';
-import { useImageOCR } from './src/hooks/useImageOCR';
+import { useLibraryImport } from './src/hooks/useLibraryImport';
+import { pickPhotoText } from './src/services/ocr';
 import { LibraryFile } from './src/types';
 
 // Suppress console error for known Hugeicons library issue with props spreading into JSX
@@ -43,9 +42,7 @@ type Screen =
 
 function AppContent() {
   const { theme } = useTheme();
-  const { pickDocument } = useDocumentPicker();
-  const { createTextFile } = useTextFileCreator();
-  const { pickAndRecognize } = useImageOCR();
+  const { importDocument, importText } = useLibraryImport();
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [playbackFile, setPlaybackFile] = useState<LibraryFile | null>(null);
 
@@ -64,10 +61,6 @@ function AppContent() {
     setCurrentScreen('playback');
   };
 
-  const handlePickFiles = async (): Promise<LibraryFile | null> => {
-    return await pickDocument();
-  };
-
   const handleImportOption = async (id: string) => {
     switch (id) {
       case 'text':
@@ -78,13 +71,13 @@ function AppContent() {
         break;
       case 'photos':
         try {
-          const result = await pickAndRecognize();
-          if (result && result.text) {
+          const text = await pickPhotoText();
+          if (text) {
             // Show edit modal before adding to library
-            setOcrEditContent(result.text);
+            setOcrEditContent(text);
             setOcrEditTitle(`Photo Import ${ocrImportCount.current + 1}`);
             setShowOcrEdit(true);
-          } else if (result !== null) {
+          } else if (text === '') {
             Alert.alert('No Text Found', 'Could not detect any text in the selected photo.');
           }
         } catch (e) {
@@ -99,19 +92,19 @@ function AppContent() {
   };
 
   const handleTextSave = async (title: string, content: string) => {
-    const file = await createTextFile(title, content);
+    const file = await importText(title, content);
     openFile(file);
     setShowTextImport(false);
   };
 
   const handleLinkSave = async (title: string, content: string) => {
-    const file = await createTextFile(title, content);
+    const file = await importText(title, content);
     openFile(file);
     setShowLinkImport(false);
   };
 
   const handleOcrEditSave = async (title: string, content: string) => {
-    const file = await createTextFile(title, content);
+    const file = await importText(title, content);
     ocrImportCount.current += 1;
     setShowOcrEdit(false);
     setOcrEditContent('');
@@ -192,7 +185,7 @@ function AppContent() {
             currentScreen={currentScreen as 'home' | 'library' | 'profile'}
             onNavigate={setCurrentScreen}
             onOpenFile={openFile}
-            onPickFiles={handlePickFiles}
+            onPickFiles={importDocument}
             onImportOption={handleImportOption}
           />
         )}

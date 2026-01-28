@@ -27,7 +27,7 @@ import { writeText } from '../services/LibraryRepository';
 import { usePlayback, ReaderTheme, ReaderFont, FONT_FAMILIES } from '../context/PlaybackContext';
 import { ALL_MODELS, getLanguageLabels, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
-import { useTextFileCreator } from '../hooks/useTextFileCreator';
+import { useLibraryImport } from '../hooks/useLibraryImport';
 import { extractPdfText, extractDocxText, extractEpubText } from '../utils/extractText';
 import {
   ArrowDown01Icon,
@@ -276,7 +276,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
     downloadedModels, activeModelEntry,
     initTTS, play, pause, stop, seekToFraction, seekToSentence, jumpSeconds, setSpeed, setVoice, cancelDownload,
   } = useTTS();
-  const { createTextFile } = useTextFileCreator();
+  const { importText } = useLibraryImport();
 
   const [progress, setProgress] = useState(file.progress);
 
@@ -1120,7 +1120,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
             await writeText(file.uri, content);
             updateFile(file.id, { name: title });
           } else {
-            await createTextFile(title, content);
+            await importText(title, content);
           }
           setShowEdit(false);
           setEditText(null);

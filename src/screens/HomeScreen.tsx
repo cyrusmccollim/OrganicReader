@@ -4,7 +4,7 @@ import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
 import { useLibrary } from '../context/LibraryContext';
-import { useDocumentPicker } from '../hooks/useDocumentPicker';
+import { useLibraryImport } from '../hooks/useLibraryImport';
 import { formatLastOpened } from '../utils/formatDate';
 import { calculateReadingTime, calculateStreak } from '../utils/readingStats';
 import {
@@ -52,7 +52,7 @@ export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { files } = useLibrary();
-  const { pickDocument } = useDocumentPicker();
+  const { importDocument } = useLibraryImport();
 
   const weekActivity = useMemo(() => {
     const today = new Date();
@@ -79,7 +79,7 @@ export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
 
   const handleImport = async (id: string) => {
     if (id === 'files') {
-      const file = await pickDocument();
+      const file = await importDocument();
       if (file && onOpenFile) {
         onOpenFile(file);
       }
