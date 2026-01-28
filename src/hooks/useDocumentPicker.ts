@@ -2,7 +2,8 @@ import { pick, keepLocalCopy, isErrorWithCode, errorCodes, types } from '@react-
 
 import { LibraryFile } from '../types';
 import { useLibrary } from '../context/LibraryContext';
-import { LibraryRepository } from '../services/LibraryRepository';
+import * as LibraryRepository from '../services/LibraryRepository';
+import { createId } from '../utils/id';
 
 // ---------------------------------------------------------------------------
 // Supported MIME types
@@ -57,14 +58,14 @@ export function useDocumentPicker() {
 
       // Move from the volatile cache into permanent app storage so the file
       // survives OS cache-clearing events.
-      const permanentUri = await LibraryRepository.persistFile(
+      const permanentUri = await LibraryRepository.importFile(
         cacheUri,
         result.name ?? 'document'
       );
 
       const fileType = resolveType(result.name ?? '', result.type ?? '');
       const file: LibraryFile = {
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        id: createId(),
         name:      result.name?.replace(/\.[^.]+$/, '') ?? 'Untitled',
         type:      fileType,
         thumbnail: thumbnailForType(fileType),

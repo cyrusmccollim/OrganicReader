@@ -29,14 +29,6 @@ export function DeletedFilesScreen({ onBack }: Props) {
 
   const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
 
-  const handleRestore = async (file: DeletedFile) => {
-    await restoreFile(file);
-  };
-
-  const handlePermanentDelete = async (file: DeletedFile) => {
-    await permanentDeleteFile(file);
-  };
-
   const handleEmptyTrash = async () => {
     setShowEmptyConfirm(false);
     await emptyTrash();
@@ -59,14 +51,14 @@ export function DeletedFilesScreen({ onBack }: Props) {
       <View style={styles.actions}>
         <TouchableOpacity
           style={[styles.actionBtn, { backgroundColor: `${theme.colors.primary}18` }]}
-          onPress={() => handleRestore(item)}
+          onPress={() => restoreFile(item)}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         >
           <RotateLeft01Icon size={18} color={theme.colors.primary} />
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.actionBtn, { backgroundColor: '#e0555518' }]}
-          onPress={() => handlePermanentDelete(item)}
+          onPress={() => permanentDeleteFile(item)}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         >
           <Delete01Icon size={18} color="#e05555" />

@@ -23,6 +23,7 @@ import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
+import { writeText } from '../services/LibraryRepository';
 import { usePlayback, ReaderTheme, ReaderFont, FONT_FAMILIES } from '../context/PlaybackContext';
 import { ALL_MODELS, getLanguageLabels, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
@@ -452,7 +453,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
     } else {
       label = `${Math.round(progress * 100)}%`;
     }
-    addBookmark(file.id, { label, progress, page: docTotalPages !== null ? docPage : undefined });
+    addBookmark(file.id, { label, progress });
     setBookmarkFlash(true);
     if (bookmarkFlashTimer.current) clearTimeout(bookmarkFlashTimer.current);
     bookmarkFlashTimer.current = setTimeout(() => setBookmarkFlash(false), 1200);
@@ -1116,8 +1117,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
         }}
         onSave={async (title, content) => {
           if (file.uri) {
-            const path = file.uri.replace(/^file:\/\//, '');
-            await RNFS.writeFile(path, content, 'utf8');
+            await writeText(file.uri, content);
             updateFile(file.id, { name: title });
           } else {
             await createTextFile(title, content);

@@ -8,7 +8,6 @@ export interface ViewerHandle {
 export interface Bookmark {
   id: string;
   progress: number;
-  page?: number;
   label: string;
   createdAt: string;
 }

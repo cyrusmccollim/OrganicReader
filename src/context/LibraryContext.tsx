@@ -1,161 +1,150 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Library,
+  deleteFromDisk,
+  loadLibrary,
+  saveLibrary,
+} from '../services/LibraryRepository';
+import { Bookmark, DeletedFile, LibraryFile } from '../types';
+import { createId } from '../utils/id';
 
-import { LibraryFile, DeletedFile, Bookmark } from '../types';
-import { LibraryRepository } from '../services/LibraryRepository';
-
-// ---------------------------------------------------------------------------
-// Context type
-// ---------------------------------------------------------------------------
-
-interface LibraryContextType {
-  files: LibraryFile[];
-  deletedFiles: DeletedFile[];
-  /** True while the initial load from storage is in progress. */
-  isLoading: boolean;
+interface LibraryContextType extends Library {
   addFile: (file: LibraryFile) => void;
-  updateFile: (id: string, updates: Partial<LibraryFile>) => void;
-  /** Move a file to the trash. Physical file is kept on disk until emptyTrash. */
-  softDeleteFile: (file: LibraryFile) => Promise<void>;
-  /** Move a deleted file back into the active library. */
-  restoreFile: (file: DeletedFile) => Promise<void>;
-  /** Permanently delete one file from trash (removes from disk). */
-  permanentDeleteFile: (file: DeletedFile) => Promise<void>;
-  /** Delete all trash files from disk and clear the trash list. */
-  emptyTrash: () => Promise<void>;
+  updateFile: (id: string, patch: Partial<LibraryFile>) => void;
+  /** Records the reading position (0–1) and marks the file as just opened. */
   updateProgress: (id: string, progress: number) => void;
-  addBookmark: (id: string, bookmark: Omit<Bookmark, 'id' | 'createdAt'>) => void;
-  removeBookmark: (fileId: string, bookmarkId: string) => void;
   markOpened: (id: string) => void;
+  addBookmark: (
+    id: string,
+    bookmark: Pick<Bookmark, 'label' | 'progress'>,
+  ) => void;
+  removeBookmark: (fileId: string, bookmarkId: string) => void;
+  /** Moves a file to the trash. Its contents stay on disk. */
+  softDeleteFile: (file: LibraryFile) => void;
+  restoreFile: (file: DeletedFile) => void;
+  /** Permanently deletes a trashed file, contents included. */
+  permanentDeleteFile: (file: DeletedFile) => Promise<void>;
+  emptyTrash: () => Promise<void>;
 }
 
 const LibraryContext = createContext<LibraryContextType>(null!);
 
-// ---------------------------------------------------------------------------
-// Provider
-// ---------------------------------------------------------------------------
+const EMPTY_LIBRARY: Library = { files: [], deletedFiles: [] };
 
-export function LibraryProvider({ children }: { children: React.ReactNode }) {
-  const [files, setFiles] = useState<LibraryFile[]>([]);
-  const [deletedFiles, setDeletedFiles] = useState<DeletedFile[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    Promise.all([LibraryRepository.loadAll(), LibraryRepository.loadDeleted()]).then(
-      ([active, deleted]) => {
-        setFiles(active);
-        setDeletedFiles(deleted);
-        setIsLoading(false);
-      }
-    );
-  }, []);
-
-  const addFile = (file: LibraryFile): void => {
-    setFiles((prev) => {
-      const updated = [file, ...prev];
-      LibraryRepository.saveAll(updated);
-      return updated;
-    });
-  };
-
-  const updateFile = (id: string, updates: Partial<LibraryFile>): void => {
-    setFiles((prev) => {
-      const updated = prev.map((f) => (f.id === id ? { ...f, ...updates } : f));
-      LibraryRepository.saveAll(updated);
-      return updated;
-    });
-  };
-
-  const softDeleteFile = async (file: LibraryFile): Promise<void> => {
-    const { active, deleted } = await LibraryRepository.softDelete(file, files);
-    setFiles(active);
-    setDeletedFiles(deleted);
-  };
-
-  const restoreFile = async (file: DeletedFile): Promise<void> => {
-    const { active, deleted } = await LibraryRepository.restoreFromTrash(file, deletedFiles, files);
-    setFiles(active);
-    setDeletedFiles(deleted);
-  };
-
-  const permanentDeleteFile = async (file: DeletedFile): Promise<void> => {
-    const updated = await LibraryRepository.permanentDelete(file, deletedFiles);
-    setDeletedFiles(updated);
-  };
-
-  const emptyTrash = async (): Promise<void> => {
-    await LibraryRepository.emptyTrash(deletedFiles);
-    setDeletedFiles([]);
-  };
-
-  const updateProgress = (id: string, progress: number): void => {
-    setFiles((prev) => {
-      const updated = prev.map((f) => (f.id === id ? { ...f, progress, lastOpenedAt: new Date().toISOString() } : f));
-      LibraryRepository.saveAll(updated);
-      return updated;
-    });
-  };
-
-  const addBookmark = (id: string, partial: Omit<Bookmark, 'id' | 'createdAt'>): void => {
-    setFiles((prev) => {
-      const updated = prev.map((f) => {
-        if (f.id !== id) return f;
-        const newBookmark: Bookmark = {
-          ...partial,
-          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
-          createdAt: new Date().toISOString(),
-        };
-        return { ...f, bookmarks: [newBookmark, ...f.bookmarks] };
-      });
-      LibraryRepository.saveAll(updated);
-      return updated;
-    });
-  };
-
-  const removeBookmark = (fileId: string, bookmarkId: string): void => {
-    setFiles((prev) => {
-      const updated = prev.map((f) => {
-        if (f.id !== fileId) return f;
-        return { ...f, bookmarks: f.bookmarks.filter(b => b.id !== bookmarkId) };
-      });
-      LibraryRepository.saveAll(updated);
-      return updated;
-    });
-  };
-
-  const markOpened = (id: string): void => {
-    setFiles((prev) => {
-      const updated = prev.map((f) => (f.id === id ? { ...f, lastOpenedAt: new Date().toISOString() } : f));
-      LibraryRepository.saveAll(updated);
-      return updated;
-    });
-  };
-
-  return (
-    <LibraryContext.Provider
-      value={{
-        files,
-        deletedFiles,
-        isLoading,
-        addFile,
-        updateFile,
-        softDeleteFile,
-        restoreFile,
-        permanentDeleteFile,
-        emptyTrash,
-        updateProgress,
-        addBookmark,
-        removeBookmark,
-        markOpened,
-      }}
-    >
-      {children}
-    </LibraryContext.Provider>
-  );
+function formatDeletedAt(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
+export function LibraryProvider({ children }: { children: React.ReactNode }) {
+  const [library, setLibrary] = useState(EMPTY_LIBRARY);
+  const latest = useRef(library);
+
+  /** Every change goes through here: memory and storage move together, in order. */
+  const commit = useCallback((change: (current: Library) => Library) => {
+    latest.current = change(latest.current);
+    setLibrary(latest.current);
+    saveLibrary(latest.current);
+  }, []);
+
+  useEffect(() => {
+    loadLibrary().then(stored => {
+      if (latest.current === EMPTY_LIBRARY) {
+        // Don't write back what was just read: if the read failed, that would
+        // replace the user's library with an empty one.
+        latest.current = stored;
+        setLibrary(stored);
+        return;
+      }
+      commit(current => ({
+        files: [...current.files, ...stored.files],
+        deletedFiles: [...current.deletedFiles, ...stored.deletedFiles],
+      }));
+    });
+  }, [commit]);
+
+  const actions = useMemo(() => {
+    const editFile = (id: string, edit: (file: LibraryFile) => LibraryFile) =>
+      commit(({ files, deletedFiles }) => ({
+        files: files.map(file => (file.id === id ? edit(file) : file)),
+        deletedFiles,
+      }));
+
+    const updateFile = (id: string, patch: Partial<LibraryFile>) =>
+      editFile(id, file => ({ ...file, ...patch }));
+
+    const now = () => new Date().toISOString();
+
+    return {
+      updateFile,
+      addFile: (file: LibraryFile) =>
+        commit(({ files, deletedFiles }) => ({
+          files: [file, ...files],
+          deletedFiles,
+        })),
+      updateProgress: (id: string, progress: number) =>
+        updateFile(id, { progress, lastOpenedAt: now() }),
+      markOpened: (id: string) => updateFile(id, { lastOpenedAt: now() }),
+      addBookmark: (
+        id: string,
+        bookmark: Pick<Bookmark, 'label' | 'progress'>,
+      ) =>
+        editFile(id, file => ({
+          ...file,
+          bookmarks: [
+            { ...bookmark, id: createId(), createdAt: now() },
+            ...file.bookmarks,
+          ],
+        })),
+      removeBookmark: (fileId: string, bookmarkId: string) =>
+        editFile(fileId, file => ({
+          ...file,
+          bookmarks: file.bookmarks.filter(({ id }) => id !== bookmarkId),
+        })),
+      softDeleteFile: (file: LibraryFile) =>
+        commit(({ files, deletedFiles }) => ({
+          files: files.filter(({ id }) => id !== file.id),
+          deletedFiles: [
+            { ...file, deletedAt: formatDeletedAt(new Date()) },
+            ...deletedFiles,
+          ],
+        })),
+      restoreFile: ({ deletedAt: _deletedAt, ...file }: DeletedFile) =>
+        commit(({ files, deletedFiles }) => ({
+          files: [file, ...files],
+          deletedFiles: deletedFiles.filter(({ id }) => id !== file.id),
+        })),
+      permanentDeleteFile: async (file: DeletedFile) => {
+        commit(({ files, deletedFiles }) => ({
+          files,
+          deletedFiles: deletedFiles.filter(({ id }) => id !== file.id),
+        }));
+        await deleteFromDisk([file]);
+      },
+      emptyTrash: async () => {
+        const trashed = latest.current.deletedFiles;
+        commit(({ files }) => ({ files, deletedFiles: [] }));
+        await deleteFromDisk(trashed);
+      },
+    };
+  }, [commit]);
+
+  const value = useMemo(() => ({ ...library, ...actions }), [library, actions]);
+  return (
+    <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>
+  );
+}
 
 export function useLibrary() {
   return useContext(LibraryContext);
