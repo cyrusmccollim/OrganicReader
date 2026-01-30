@@ -15,7 +15,6 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import RNFS from 'react-native-fs';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile, Bookmark, ViewerHandle } from '../types';
@@ -28,7 +27,7 @@ import { usePlayback, ReaderTheme, ReaderFont, FONT_FAMILIES } from '../context/
 import { ALL_MODELS, getLanguageLabels, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
 import { useLibraryImport } from '../hooks/useLibraryImport';
-import { extractPdfText, extractDocxText, extractEpubText } from '../utils/extractText';
+import { loadDocumentText } from '../services/documentText';
 import {
   ArrowDown01Icon,
   Bookmark01Icon,
@@ -784,24 +783,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
                   setShowMore(false);
                   setEditLoading(true);
                   try {
-                    if (file.type === 'TXT' && file.uri) {
-                      const path = file.uri.replace(/^file:\/\//, '');
-                      const text = await RNFS.readFile(path, 'utf8');
-                      setEditText(text);
-                    } else {
-                      const extractors: Record<string, (uri: string) => Promise<string>> = {
-                        PDF: extractPdfText,
-                        DOCX: extractDocxText,
-                        EPUB: extractEpubText,
-                      };
-                      const fn = extractors[file.type];
-                      if (fn && file.uri) {
-                        const text = await fn(file.uri);
-                        setEditText(text);
-                      } else {
-                        setEditText('');
-                      }
-                    }
+                    setEditText(await loadDocumentText(file));
                     setShowEdit(true);
                   } catch (e) {
                     console.error('Failed to load text for editing:', e);

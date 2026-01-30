@@ -1,11 +1,9 @@
 import React, { forwardRef, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import RNFS from 'react-native-fs';
 import { LibraryFile, ViewerHandle } from '../types';
 import { TxtViewer } from './TxtViewer';
 import { useTheme } from '../ThemeContext';
-import { extractPdfText, extractDocxText, extractEpubText } from '../utils/extractText';
-
+import { loadDocumentText } from '../services/documentText';
 import { Sentence } from '../services/tts/TextSegmenter';
 
 interface Props {
@@ -32,35 +30,20 @@ export const DocumentViewer = forwardRef<ViewerHandle, Props>(({
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
 
-  // For TXT files: read and expose text for TTS
   useEffect(() => {
-    if (!file.uri || file.type !== 'TXT' || !onTextExtracted) return;
-    const path = file.uri.replace(/^file:\/\//, '');
-    RNFS.readFile(path, 'utf8').then(onTextExtracted).catch(() => {});
-  }, [file.uri, file.type, onTextExtracted]);
-
-  useEffect(() => {
-    if (!file.uri || file.type === 'TXT') return;
+    if (!file.uri) return;
     setExtracting(true);
     setExtractedText(undefined);
     setExtractError(null);
 
-    const extractors: Record<string, (uri: string) => Promise<string>> = {
-      PDF: extractPdfText,
-      DOCX: extractDocxText,
-      EPUB: extractEpubText,
-    };
-    const fn = extractors[file.type];
-    if (!fn) { setExtracting(false); return; }
-
-    fn(file.uri)
+    loadDocumentText(file)
       .then(text => {
         setExtractedText(text);
         setExtracting(false);
         onTextExtracted?.(text);
       })
       .catch(e => { setExtractError(String(e)); setExtracting(false); });
-  }, [file.uri, file.type]);
+  }, [file.uri, file.type, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!file.uri) {
     return (
@@ -70,12 +53,6 @@ export const DocumentViewer = forwardRef<ViewerHandle, Props>(({
         <Text style={[styles.placeholderSub, { color: theme.colors.textSecondary }]}>Import this file to read it</Text>
       </View>
     );
-  }
-
-  if (file.type === 'TXT') {
-    return <TxtViewer ref={ref} uri={file.uri} refreshKey={refreshKey} onSearchResult={onSearchResult} onViewerMessage={onViewerMessage}
-      ttsMode={ttsMode} sentences={ttsSentences} activeSentenceIndex={ttsActiveSentenceIndex} onSentenceTap={onSentenceTap}
-      initialProgress={initialProgress} onScrollProgress={onScrollProgress} />;
   }
 
   if (extractError) {
@@ -94,7 +71,7 @@ export const DocumentViewer = forwardRef<ViewerHandle, Props>(({
     );
   }
 
-  return <TxtViewer ref={ref} text={extractedText} refreshKey={refreshKey} onSearchResult={onSearchResult} onViewerMessage={onViewerMessage}
+  return <TxtViewer ref={ref} text={extractedText} onSearchResult={onSearchResult} onViewerMessage={onViewerMessage}
     ttsMode={ttsMode} sentences={ttsSentences} activeSentenceIndex={ttsActiveSentenceIndex} onSentenceTap={onSentenceTap}
     initialProgress={initialProgress} onScrollProgress={onScrollProgress} />;
 });

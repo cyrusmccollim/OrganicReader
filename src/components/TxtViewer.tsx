@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
-import RNFS from 'react-native-fs';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from '../ThemeContext';
 import { usePlayback, FONT_FAMILIES } from '../context/PlaybackContext';
 import { Theme } from '../theme';
@@ -15,9 +14,7 @@ const THEME_COLORS: Record<string, { bg: string; text: string }> = {
 };
 
 interface Props {
-  uri?: string;
-  text?: string;
-  refreshKey?: number;
+  text: string;
   onSearchResult?: (count: number, current: number) => void;
   onViewerMessage?: (msg: Record<string, any>) => void;
   ttsMode?: boolean;
@@ -35,7 +32,7 @@ function escapeRegex(s: string) {
 type InlineNode = { kind: 'literal'; text: string } | { kind: 'sent'; si: number };
 
 const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
-  uri, text: textProp, refreshKey,
+  text: content,
   onSearchResult, onViewerMessage,
   ttsMode, sentences, activeSentenceIndex, onSentenceTap,
   initialProgress, onScrollProgress,
@@ -60,8 +57,6 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
     }
     return { backgroundColor: bg, borderRadius: 3 };
   }, [appearance.theme, theme.colors.primary]);
-  const [content, setContent] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [activeSearch, setActiveSearch] = useState('');
   const [searchCurrent, setSearchCurrent] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
@@ -72,20 +67,7 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
   const hasRestoredRef = useRef(false);
   const scrollDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const normalize = (t: string) => t.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-
-  useEffect(() => {
-    if (textProp !== undefined) {
-      setContent(normalize(textProp));
-      onViewerMessage?.({ type: 'ready' });
-      return;
-    }
-    if (!uri) return;
-    const path = uri.replace(/^file:\/\//, '');
-    RNFS.readFile(path, 'utf8')
-      .then(t => { setContent(normalize(t)); onViewerMessage?.({ type: 'ready' }); })
-      .catch(e => setError('Could not read file: ' + e.message));
-  }, [uri, textProp, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onViewerMessage?.({ type: 'ready' }); }, [content]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-scroll: measure the active line's position and center it.
   useEffect(() => {
@@ -163,7 +145,7 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
       if (run.type === 'sent') {
         lines[lines.length - 1].push({ kind: 'sent', si: run.si });
       } else {
-        const parts = run.str.replace(/\r\n/g, '\n').split('\n');
+        const parts = run.str.split('\n');
         for (let pi = 0; pi < parts.length; pi++) {
           if (pi > 0) lines.push([]);
           if (parts[pi].length > 0) {
@@ -271,22 +253,6 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
     );
   }, [content, activeSearch, searchCurrent, styles, fontSize, readerTheme, fontFamily]);
 
-  if (error) {
-    return (
-      <View style={[styles.centered, { backgroundColor: readerTheme.bg }]}>
-        <Text style={styles.errorText}>{error}</Text>
-      </View>
-    );
-  }
-
-  if (content === null) {
-    return (
-      <View style={[styles.centered, { backgroundColor: readerTheme.bg }]}>
-        <ActivityIndicator color={theme.colors.primary} size="large" />
-      </View>
-    );
-  }
-
   return (
     <ScrollView
       ref={scrollRef}
@@ -333,11 +299,5 @@ function makeStyles(_theme: Theme) {
       color: '#000',
       borderRadius: 2,
     },
-    ttsWordHighlight: {
-      backgroundColor: 'rgba(100,200,100,0.38)',
-      borderRadius: 3,
-    },
-    centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    errorText: { color: '#e05555', fontSize: 14, textAlign: 'center', padding: 20 },
   });
 }
