@@ -8,7 +8,6 @@ import PlaybackScreen from './src/screens/PlaybackScreen';
 import DeletedFilesScreen from './src/screens/DeletedFilesScreen';
 import { ScanScreen } from './src/screens/ScanScreen';
 import { NavigationBar } from './src/components/NavigationBar';
-import { TextImportModal } from './src/components/TextImportModal';
 import { TextEditModal } from './src/components/TextEditModal';
 import { LinkImportModal } from './src/components/LinkImportModal';
 import { ThemeProvider, useTheme } from './src/ThemeContext';
@@ -91,25 +90,13 @@ function AppContent() {
     }
   };
 
-  const handleTextSave = async (title: string, content: string) => {
-    const file = await importText(title, content);
-    openFile(file);
-    setShowTextImport(false);
+  const saveImport = async (title: string, content: string) => {
+    openFile(await importText(title, content));
   };
 
-  const handleLinkSave = async (title: string, content: string) => {
-    const file = await importText(title, content);
-    openFile(file);
-    setShowLinkImport(false);
-  };
-
-  const handleOcrEditSave = async (title: string, content: string) => {
-    const file = await importText(title, content);
+  const saveOcrImport = async (title: string, content: string) => {
+    await saveImport(title, content);
     ocrImportCount.current += 1;
-    setShowOcrEdit(false);
-    setOcrEditContent('');
-    setOcrEditTitle('');
-    openFile(file);
   };
 
   // Hardware back button navigation
@@ -191,27 +178,30 @@ function AppContent() {
         )}
 
         {/* Import Modals */}
-        <TextImportModal
-          visible={showTextImport}
-          onClose={() => setShowTextImport(false)}
-          onSave={handleTextSave}
-        />
-        <LinkImportModal
-          visible={showLinkImport}
-          onClose={() => setShowLinkImport(false)}
-          onSave={handleLinkSave}
-        />
-        <TextEditModal
-          visible={showOcrEdit}
-          initialTitle={ocrEditTitle}
-          initialContent={ocrEditContent}
-          onClose={() => {
-            setShowOcrEdit(false);
-            setOcrEditContent('');
-            setOcrEditTitle('');
-          }}
-          onSave={handleOcrEditSave}
-        />
+        {showTextImport && (
+          <TextEditModal
+            heading="New Text"
+            initialTitle=""
+            initialContent=""
+            onSave={saveImport}
+            onClose={() => setShowTextImport(false)}
+          />
+        )}
+        {showLinkImport && (
+          <LinkImportModal
+            onSave={saveImport}
+            onClose={() => setShowLinkImport(false)}
+          />
+        )}
+        {showOcrEdit && (
+          <TextEditModal
+            heading="Edit"
+            initialTitle={ocrEditTitle}
+            initialContent={ocrEditContent}
+            onSave={saveOcrImport}
+            onClose={() => setShowOcrEdit(false)}
+          />
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );

@@ -1089,26 +1089,26 @@ export function PlaybackScreen({ file, onBack }: Props) {
       </Modal>
 
       {/* ── Edit Modal ── */}
-      <TextEditModal
-        visible={showEdit}
-        initialTitle={file.name}
-        initialContent={editText || ''}
-        onClose={() => {
-          setShowEdit(false);
-          setEditText(null);
-        }}
-        onSave={async (title, content) => {
-          if (file.uri) {
-            await writeText(file.uri, content);
-            updateFile(file.id, { name: title });
-          } else {
-            await importText(title, content);
-          }
-          setShowEdit(false);
-          setEditText(null);
-          setViewerRefreshKey(k => k + 1);
-        }}
-      />
+      {showEdit && (
+        <TextEditModal
+          heading="Edit"
+          initialTitle={file.name}
+          initialContent={editText ?? ''}
+          onSave={async (title, content) => {
+            if (file.uri) {
+              await writeText(file.uri, content);
+              updateFile(file.id, { name: title });
+            } else {
+              await importText(title, content);
+            }
+            setViewerRefreshKey(k => k + 1);
+          }}
+          onClose={() => {
+            setShowEdit(false);
+            setEditText(null);
+          }}
+        />
+      )}
     </View>
   );
 }
