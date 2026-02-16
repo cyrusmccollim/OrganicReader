@@ -6,11 +6,8 @@ import {
   TouchableOpacity,
   Switch,
   ScrollView,
-  Modal,
-  Pressable,
-  Animated,
 } from 'react-native';
-import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
+import { BottomSheet } from '../components/BottomSheet';
 import { useTheme } from '../ThemeContext';
 import { ACCENT_COLORS, Theme } from '../theme';
 import {
@@ -40,7 +37,6 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
   const [notifications, setNotifications] = useState(true);
   const [dailyGoal, setDailyGoal] = useState('1 hr');
   const [showGoalPicker, setShowGoalPicker] = useState(false);
-  const { translateY: goalTY, panResponder: goalPR } = useSwipeToDismiss(() => setShowGoalPicker(false));
 
   return (
     <>
@@ -181,34 +177,26 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
       </ScrollView>
 
       {/* Daily Goal Picker */}
-      <Modal visible={showGoalPicker} transparent animationType="slide" onRequestClose={() => setShowGoalPicker(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setShowGoalPicker(false)}>
-          <Animated.View
-            style={[styles.modalSheet, { transform: [{ translateY: goalTY }] }]}
-            {...goalPR.panHandlers}
-            onStartShouldSetResponder={() => true}
+      <BottomSheet
+        visible={showGoalPicker}
+        onClose={() => setShowGoalPicker(false)}
+        title="Daily Reading Goal"
+      >
+        {DAILY_GOALS.map((g) => (
+          <TouchableOpacity
+            key={g}
+            style={styles.modalOption}
+            onPress={() => { setDailyGoal(g); setShowGoalPicker(false); }}
           >
-            <View style={styles.modalHandleWrap}>
-              <View style={[styles.modalHandle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={styles.modalTitle}>Daily Reading Goal</Text>
-            {DAILY_GOALS.map((g) => (
-              <TouchableOpacity
-                key={g}
-                style={styles.modalOption}
-                onPress={() => { setDailyGoal(g); setShowGoalPicker(false); }}
-              >
-                <Text style={[styles.modalOptionText, dailyGoal === g && styles.modalOptionActive]}>
-                  {g}
-                </Text>
-                {dailyGoal === g && (
-                  <CheckmarkCircle01Icon size={20} color={theme.colors.primary} />
-                )}
-              </TouchableOpacity>
-            ))}
-          </Animated.View>
-        </Pressable>
-      </Modal>
+            <Text style={[styles.modalOptionText, dailyGoal === g && styles.modalOptionActive]}>
+              {g}
+            </Text>
+            {dailyGoal === g && (
+              <CheckmarkCircle01Icon size={20} color={theme.colors.primary} />
+            )}
+          </TouchableOpacity>
+        ))}
+      </BottomSheet>
     </>
   );
 }
@@ -278,36 +266,6 @@ function makeStyles(theme: Theme) {
       fontSize: 12,
       marginTop: 8,
       marginBottom: 16,
-    },
-    // Modal
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.6)',
-      justifyContent: 'flex-end',
-    },
-    modalSheet: {
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingHorizontal: spacing.xl,
-      paddingTop: 0,
-      paddingBottom: 40,
-    },
-    modalHandleWrap: {
-      paddingTop: 14, paddingBottom: 8,
-      alignItems: 'center',
-    },
-    modalHandle: {
-      width: 36,
-      height: 4,
-      borderRadius: 2,
-    },
-    modalTitle: {
-      fontSize: 17,
-      fontWeight: '700',
-      color: colors.textPrimary,
-      marginBottom: spacing.md,
-      textAlign: 'center',
     },
     modalOption: {
       flexDirection: 'row',

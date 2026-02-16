@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
-import { View, Modal, StyleSheet, Text, TouchableOpacity, FlatList, Animated, Pressable } from 'react-native';
+import { View, StyleSheet, Text, TouchableOpacity, FlatList } from 'react-native';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
-import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
+import { BottomSheet } from './BottomSheet';
 import {
   Folder01Icon,
   Edit02Icon,
@@ -38,7 +38,6 @@ export default function CreateModal({
 }) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { translateY, panResponder } = useSwipeToDismiss(onClose);
 
   const handlePress = (id: string) => {
     onClose();
@@ -52,72 +51,32 @@ export default function CreateModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <Animated.View
-          style={[styles.sheet, { transform: [{ translateY }] }]}
-          {...panResponder.panHandlers}
-          onStartShouldSetResponder={() => true}
-        >
-          <View style={styles.handleWrap}>
-            <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-          </View>
-          <Text style={[styles.title, { color: theme.colors.textPrimary }]}>Add Document</Text>
-          <FlatList
-            data={importOptions}
-            keyExtractor={i => i.id}
-            scrollEnabled={false}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.row}
-                onPress={() => handlePress(item.id)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.iconBox, { backgroundColor: theme.colors.darkBg }]}>
-                  <item.IconComponent size={20} color={theme.colors.primary} />
-                </View>
-                <Text style={[styles.rowLabel, { color: theme.colors.textPrimary }]}>{item.label}</Text>
-              </TouchableOpacity>
-            )}
-            ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: theme.colors.border }]} />}
-          />
-        </Animated.View>
-      </Pressable>
-    </Modal>
+    <BottomSheet visible={visible} onClose={onClose} title="Add Document">
+      <FlatList
+        data={importOptions}
+        keyExtractor={i => i.id}
+        scrollEnabled={false}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => handlePress(item.id)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.iconBox, { backgroundColor: theme.colors.darkBg }]}>
+              <item.IconComponent size={20} color={theme.colors.primary} />
+            </View>
+            <Text style={[styles.rowLabel, { color: theme.colors.textPrimary }]}>{item.label}</Text>
+          </TouchableOpacity>
+        )}
+        ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: theme.colors.border }]} />}
+      />
+    </BottomSheet>
   );
 }
 
 function makeStyles(theme: Theme) {
-  const { colors, spacing, borderRadius } = theme;
+  const { spacing, borderRadius } = theme;
   return StyleSheet.create({
-    overlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.55)',
-      justifyContent: 'flex-end',
-    },
-    sheet: {
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingHorizontal: spacing.lg,
-      paddingTop: 0,
-      paddingBottom: 32,
-    },
-    handleWrap: {
-      paddingTop: spacing.md,
-      paddingBottom: spacing.sm,
-      alignItems: 'center',
-    },
-    handle: {
-      width: 40,
-      height: 4,
-      borderRadius: 2,
-    },
-    title: {
-      fontSize: 18,
-      fontWeight: '700',
-      marginBottom: spacing.md,
-    },
     row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13 },
     iconBox: {
       width: 42,

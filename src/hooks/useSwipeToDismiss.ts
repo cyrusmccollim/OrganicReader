@@ -1,60 +1,45 @@
-import { useRef, useCallback } from 'react';
+import { useRef } from 'react';
 import { Animated, PanResponder } from 'react-native';
+import { useLatest } from './useLatest';
 
 const DISMISS_THRESHOLD = 100;
+const OFFSCREEN_Y = 700;
 
+/** Drag-down-to-close. Apply `translateY` to the sheet and spread `panHandlers`. */
 export function useSwipeToDismiss(onDismiss: () => void) {
+  const latestOnDismiss = useLatest(onDismiss);
   const translateY = useRef(new Animated.Value(0)).current;
-  const isDismissing = useRef(false);
-
-  const dismissAnimated = useCallback(() => {
-    if (isDismissing.current) return;
-    isDismissing.current = true;
-
-    Animated.timing(translateY, {
-      toValue: 700,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
-      onDismiss();
-      // Reset after modal is hidden (next tick)
-      setTimeout(() => {
-        translateY.setValue(0);
-        isDismissing.current = false;
-      }, 50);
-    });
-  }, [onDismiss, translateY]);
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => false, // Let inner scroll views claim touch start
-      onMoveShouldSetPanResponder: (_, gs) => {
-        // Only claim if dragging vertically (prioritize downward for dismiss)
-        return Math.abs(gs.dy) > Math.abs(gs.dx) && Math.abs(gs.dy) > 3;
-      },
-      onPanResponderMove: (_, gs) => {
-        // Only track downward movement (can't drag up beyond 0)
-        if (gs.dy > 0) {
-          translateY.setValue(gs.dy);
-        } else {
-          translateY.setValue(0);
-        }
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > DISMISS_THRESHOLD) {
-          dismissAnimated();
-        } else {
-          Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
-        }
-      },
-      onPanResponderTerminate: () => {
-        Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
-      },
-      // Allow child components (ScrollView, etc.) to capture gestures first
+      // Taps, and scrolling in child views, take precedence over dragging.
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+        Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 3,
       onPanResponderTerminationRequest: () => true,
       onShouldBlockNativeResponder: () => false,
-    })
+      onPanResponderMove: (_, { dy }) => translateY.setValue(Math.max(0, dy)),
+      onPanResponderRelease: (_, { dy }) =>
+        dy > DISMISS_THRESHOLD ? slideAway() : springBack(),
+      onPanResponderTerminate: () => springBack(),
+    }),
   ).current;
 
-  return { translateY, panResponder, dismissAnimated };
+  function springBack() {
+    Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
+  }
+
+  function slideAway() {
+    Animated.timing(translateY, {
+      toValue: OFFSCREEN_Y,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      latestOnDismiss.current();
+      // Reset for the next opening, once the modal has actually been hidden.
+      setTimeout(() => translateY.setValue(0), 50);
+    });
+  }
+
+  return { translateY, panHandlers: panResponder.panHandlers };
 }

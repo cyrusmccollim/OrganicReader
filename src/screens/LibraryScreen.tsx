@@ -6,11 +6,9 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Modal,
-  Pressable,
   Animated,
 } from 'react-native';
-import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
+import { BottomSheet } from '../components/BottomSheet';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
@@ -106,7 +104,6 @@ export function LibraryScreen({ onOpenFile }: { onOpenFile?: (file: LibraryFile)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const closeOptions = () => { setShowOptions(false); setSelectedFile(null); };
-  const { translateY: optionsTY, panResponder: optionsPR } = useSwipeToDismiss(closeOptions);
 
   // Show toast helper
   const showToast = (message: string) => {
@@ -228,37 +225,26 @@ export function LibraryScreen({ onOpenFile }: { onOpenFile?: (file: LibraryFile)
       </ScrollView>
 
       {/* File Options Sheet */}
-      <Modal visible={showOptions} transparent animationType="slide" onRequestClose={closeOptions}>
-        <Pressable style={styles.modalOverlay} onPress={closeOptions}>
-          <Animated.View
-            style={[styles.modalSheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: optionsTY }] }]}
-            {...optionsPR.panHandlers}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.modalHandleWrap}>
-              <View style={[styles.modalHandle, { backgroundColor: theme.colors.border }]} />
+      <BottomSheet visible={showOptions} onClose={closeOptions}>
+        {selectedFile && (
+          <View style={styles.optionsFileHeader}>
+            <Text style={styles.optionsFileEmoji}>{selectedFile.thumbnail}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.optionsFileName, { color: theme.colors.textPrimary }]} numberOfLines={1}>
+                {selectedFile.name}
+              </Text>
+              <Text style={[styles.optionsFileMeta, { color: theme.colors.textSecondary }]}>
+                {selectedFile.type} · Added {selectedFile.dateAdded}
+              </Text>
             </View>
-            {selectedFile && (
-              <View style={styles.optionsFileHeader}>
-                <Text style={styles.optionsFileEmoji}>{selectedFile.thumbnail}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.optionsFileName, { color: theme.colors.textPrimary }]} numberOfLines={1}>
-                    {selectedFile.name}
-                  </Text>
-                  <Text style={[styles.optionsFileMeta, { color: theme.colors.textSecondary }]}>
-                    {selectedFile.type} · Added {selectedFile.dateAdded}
-                  </Text>
-                </View>
-              </View>
-            )}
-            <View style={[styles.optionsSep, { backgroundColor: theme.colors.border }]} />
-            <TouchableOpacity style={styles.optionRow} onPress={handleDelete}>
-              <Delete01Icon size={20} color="#e05555" />
-              <Text style={[styles.optionLabel, { color: '#e05555' }]}>Move to Deleted Files</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </Pressable>
-      </Modal>
+          </View>
+        )}
+        <View style={[styles.optionsSep, { backgroundColor: theme.colors.border }]} />
+        <TouchableOpacity style={styles.optionRow} onPress={handleDelete}>
+          <Delete01Icon size={20} color="#e05555" />
+          <Text style={[styles.optionLabel, { color: '#e05555' }]}>Move to Deleted Files</Text>
+        </TouchableOpacity>
+      </BottomSheet>
 
       {/* Toast */}
       {toastMessage && (
@@ -361,23 +347,6 @@ function makeStyles(theme: Theme) {
     emptyText: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
     emptySubtext: { color: colors.textSecondary, fontSize: 13 },
     // Options sheet
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
-    modalSheet: {
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingHorizontal: spacing.lg,
-      paddingBottom: 40,
-      paddingTop: 0,
-    },
-    modalHandleWrap: {
-      paddingTop: 14, paddingBottom: 8,
-      alignItems: 'center',
-    },
-    modalHandle: {
-      width: 36,
-      height: 4,
-      borderRadius: 2,
-    },
     optionsFileHeader: {
       flexDirection: 'row',
       alignItems: 'center',

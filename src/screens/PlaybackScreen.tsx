@@ -756,7 +756,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
         <Pressable style={styles.overlay} onPress={() => setShowMore(false)}>
           <Animated.View
             style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: moreDismiss.translateY }] }]}
-            {...moreDismiss.panResponder.panHandlers}
+            {...moreDismiss.panHandlers}
             onStartShouldSetResponder={() => true}
           >
             <View style={styles.handleWrap}>
@@ -812,7 +812,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
       {/* ── Auto-Skip Modal ── */}
       <Modal visible={showAutoSkip} transparent animationType="slide" onRequestClose={() => setShowAutoSkip(false)}>
         <Pressable style={styles.overlay} onPress={() => setShowAutoSkip(false)}>
-          <Animated.View style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: autoSkipDismiss.translateY }] }]} {...autoSkipDismiss.panResponder.panHandlers}
+          <Animated.View style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: autoSkipDismiss.translateY }] }]} {...autoSkipDismiss.panHandlers}
             onStartShouldSetResponder={() => true}>
             <View style={styles.handleWrap}>
               <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
@@ -840,7 +840,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
       {/* ── Bookmarks Modal ── */}
       <Modal visible={showBookmarks} transparent animationType="slide" onRequestClose={() => setShowBookmarks(false)}>
         <Pressable style={styles.overlay} onPress={() => setShowBookmarks(false)}>
-          <Animated.View style={[styles.sheet, styles.tallSheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: bookmarksDismiss.translateY }] }]} {...bookmarksDismiss.panResponder.panHandlers}
+          <Animated.View style={[styles.sheet, styles.tallSheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: bookmarksDismiss.translateY }] }]} {...bookmarksDismiss.panHandlers}
             onStartShouldSetResponder={() => true}>
             <View style={styles.handleWrap}>
               <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
@@ -884,7 +884,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
             onStartShouldSetResponder={() => true}
           >
             {/* Handle responds to swipe-to-dismiss; content scrolls freely */}
-            <View style={styles.handleWrap} {...voiceDismiss.panResponder.panHandlers}>
+            <View style={styles.handleWrap} {...voiceDismiss.panHandlers}>
               <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
             </View>
             <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Voices</Text>
@@ -1012,7 +1012,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
         <Pressable style={styles.overlay} onPress={() => setShowSpeed(false)}>
           <Animated.View
             style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: speedDismiss.translateY }] }]}
-            {...speedDismiss.panResponder.panHandlers}
+            {...speedDismiss.panHandlers}
             onStartShouldSetResponder={() => true}
           >
             <View style={styles.handleWrap}>
@@ -1036,7 +1036,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
       {/* ── Appearance Modal ── */}
       <Modal visible={showAppearance} transparent animationType="slide" onRequestClose={() => setShowAppearance(false)}>
         <Pressable style={styles.overlay} onPress={() => setShowAppearance(false)}>
-          <Animated.View style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: appearanceDismiss.translateY }] }]} {...appearanceDismiss.panResponder.panHandlers}
+          <Animated.View style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: appearanceDismiss.translateY }] }]} {...appearanceDismiss.panHandlers}
             onStartShouldSetResponder={() => true}>
             <View style={styles.handleWrap}>
               <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
