@@ -20,11 +20,12 @@ import { Theme } from '../theme';
 import { LibraryFile, Bookmark, ViewerHandle } from '../types';
 import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { DocumentViewer } from '../components/DocumentViewer';
+import { AppearanceSheet } from './playback/AppearanceSheet';
+import { SpeedSheet } from './playback/SpeedSheet';
 import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
 import { writeText } from '../services/LibraryRepository';
 import { useReaderSettings } from '../context/ReaderSettingsContext';
-import { FONT_FAMILIES, FONT_SIZE, PLAYBACK_SPEED, READER_PALETTES, ReaderFont, ReaderTheme } from '../config/readerSettings';
 import { ALL_MODELS, getLanguageLabels, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
 import { useLibraryImport } from '../hooks/useLibraryImport';
@@ -103,127 +104,6 @@ interface Props {
   onBack: () => void;
 }
 
-const FONTS = Object.keys(FONT_FAMILIES) as ReaderFont[];
-const THEMES = Object.keys(READER_PALETTES) as ReaderTheme[];
-
-const { min: SPEED_MIN, max: SPEED_MAX } = PLAYBACK_SPEED;
-
-function clamp(v: number, lo: number, hi: number) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-// Clamp and round to nearest 0.05 step
-function snapSpeed(v: number, increment: number): number {
-  const steps = Math.round((v - SPEED_MIN) / increment);
-  const snapped = SPEED_MIN + steps * increment;
-  return Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(snapped * 100) / 100));
-}
-
-function SpeedSlider({
-  value, onChange, primaryColor, borderColor, trackBg, textColor, labelColor,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  primaryColor: string;
-  borderColor: string;
-  trackBg: string;
-  textColor: string;
-  labelColor: string;
-}) {
-  const trackViewRef = useRef<View>(null);
-  const trackWidthRef = useRef(0);
-  const trackPageXRef = useRef(0);
-
-  const fillFraction = (value - SPEED_MIN) / (SPEED_MAX - SPEED_MIN);
-  const fillPct = `${fillFraction * 100}%` as any;
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (evt) => {
-        trackViewRef.current?.measure((_fx, _fy, w, _fh, pageX) => {
-          trackPageXRef.current = pageX;
-          trackWidthRef.current = w;
-          const pos = clamp((evt.nativeEvent.pageX - pageX) / w, 0, 1);
-          onChange(snapSpeed(SPEED_MIN + pos * (SPEED_MAX - SPEED_MIN), 0.1));
-        });
-      },
-      onPanResponderMove: (evt) => {
-        if (trackWidthRef.current > 0) {
-          const pos = clamp((evt.nativeEvent.pageX - trackPageXRef.current) / trackWidthRef.current, 0, 1);
-          onChange(snapSpeed(SPEED_MIN + pos * (SPEED_MAX - SPEED_MIN), 0.1));
-        }
-      },
-    }),
-  ).current;
-
-  // Display: trim trailing zeros e.g. 1.00→"1", 1.50→"1.5", 0.75→"0.75"
-  const displayValue = parseFloat(value.toFixed(2));
-
-  return (
-    <View style={{ paddingHorizontal: 4 }}>
-      <Text style={{ color: textColor, fontSize: 48, fontWeight: '900', textAlign: 'center', letterSpacing: -1, marginBottom: 8 }}>
-        {displayValue}x
-      </Text>
-
-      {/* Slider row with - and + buttons */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <TouchableOpacity
-          onPress={() => onChange(snapSpeed(value - 0.05, 0.05))}
-          disabled={value <= SPEED_MIN}
-          style={{
-            width: 44, height: 44, borderRadius: 22,
-            backgroundColor: trackBg, borderWidth: 1, borderColor,
-            justifyContent: 'center', alignItems: 'center',
-          }}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Text style={{ color: value <= SPEED_MIN ? labelColor : textColor, fontSize: 22, fontWeight: '800', lineHeight: 26 }}>−</Text>
-        </TouchableOpacity>
-
-        <View
-          ref={trackViewRef}
-          style={{ flex: 1, height: 48, justifyContent: 'center' }}
-          {...panResponder.panHandlers}
-        >
-          <View style={{ height: 6, backgroundColor: trackBg, borderRadius: 3, overflow: 'hidden' }}>
-            <View style={{ height: 6, width: fillPct, backgroundColor: primaryColor, borderRadius: 3 }} />
-          </View>
-          {/* Thumb */}
-          <View style={{
-            position: 'absolute',
-            width: 26, height: 26, borderRadius: 13,
-            backgroundColor: primaryColor,
-            left: fillPct, marginLeft: -13, top: 11,
-            shadowColor: primaryColor, shadowOpacity: 0.45, shadowRadius: 6,
-            elevation: 4,
-          }} />
-        </View>
-
-        <TouchableOpacity
-          onPress={() => onChange(snapSpeed(value + 0.05, 0.05))}
-          disabled={value >= SPEED_MAX}
-          style={{
-            width: 44, height: 44, borderRadius: 22,
-            backgroundColor: trackBg, borderWidth: 1, borderColor,
-            justifyContent: 'center', alignItems: 'center',
-          }}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Text style={{ color: value >= SPEED_MAX ? labelColor : textColor, fontSize: 22, fontWeight: '800', lineHeight: 26 }}>+</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Range labels */}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, paddingHorizontal: 56 }}>
-        <Text style={{ color: labelColor, fontSize: 11, fontWeight: '700' }}>{SPEED_MIN}x</Text>
-        <Text style={{ color: labelColor, fontSize: 11, fontWeight: '700' }}>{SPEED_MAX}x</Text>
-      </View>
-    </View>
-  );
-}
-
 function ArtifactToggle({
   label, value, onValueChange, primaryColor, borderColor, textColor, rowStyle, labelStyle,
 }: {
@@ -256,7 +136,6 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { files, addBookmark, removeBookmark, updateProgress, markOpened, updateFile } = useLibrary();
   const {
-    appearance, updateAppearance,
     autoSkip, updateAutoSkip, player, updatePlayer,
   } = useReaderSettings();
   const {
@@ -369,8 +248,6 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const autoSkipDismiss   = useSwipeToDismiss(() => setShowAutoSkip(false));
   const bookmarksDismiss  = useSwipeToDismiss(() => setShowBookmarks(false));
   const voiceDismiss      = useSwipeToDismiss(() => setShowVoicePicker(false));
-  const speedDismiss      = useSwipeToDismiss(() => setShowSpeed(false));
-  const appearanceDismiss = useSwipeToDismiss(() => setShowAppearance(false));
 
   // Animated progress bar — driven per-sentence, animates smoothly over sentence duration.
   // Lives outside React state so it never causes PlaybackScreen re-renders on its own.
@@ -518,10 +395,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
     }
   }, [isPlaying, play, pause, ttsState, seekToFraction, file.progress]);
 
-  const handleSpeedChange = useCallback(async (speed: number) => {
-    updatePlayer({ playbackSpeed: speed });
-    await setSpeed(speed);
-  }, [updatePlayer, setSpeed]);
+  useEffect(() => { setSpeed(player.playbackSpeed); }, [setSpeed, player.playbackSpeed]);
 
   const toggleProps = {
     primaryColor: theme.colors.primary,
@@ -999,89 +873,8 @@ export function PlaybackScreen({ file, onBack }: Props) {
         </Pressable>
       </Modal>
 
-      {/* ── Speed Modal ── */}
-      <Modal visible={showSpeed} transparent animationType="slide" onRequestClose={() => setShowSpeed(false)}>
-        <Pressable style={styles.overlay} onPress={() => setShowSpeed(false)}>
-          <Animated.View
-            style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: speedDismiss.translateY }] }]}
-            {...speedDismiss.panHandlers}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Playback Speed</Text>
-            <SpeedSlider
-              value={player.playbackSpeed}
-              onChange={handleSpeedChange}
-              primaryColor={theme.colors.primary}
-              borderColor={theme.colors.border}
-              trackBg={theme.colors.darkerBg}
-              textColor={theme.colors.textPrimary}
-              labelColor={theme.colors.textSecondary}
-            />
-            <View style={{ height: 16 }} />
-          </Animated.View>
-        </Pressable>
-      </Modal>
-
-      {/* ── Appearance Modal ── */}
-      <Modal visible={showAppearance} transparent animationType="slide" onRequestClose={() => setShowAppearance(false)}>
-        <Pressable style={styles.overlay} onPress={() => setShowAppearance(false)}>
-          <Animated.View style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: appearanceDismiss.translateY }] }]} {...appearanceDismiss.panHandlers}
-            onStartShouldSetResponder={() => true}>
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Appearance</Text>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>THEME</Text>
-              <View style={styles.themeGrid}>
-                {THEMES.map(id => {
-                  const { label, background, text } = READER_PALETTES[id];
-                  return (
-                    <TouchableOpacity key={id}
-                      style={[styles.themeItem, { backgroundColor: background },
-                        appearance.theme === id && { borderColor: theme.colors.primary, borderWidth: 2 }]}
-                      onPress={() => updateAppearance({ theme: id })}>
-                      <Text style={[styles.themeLabel, { color: text }]}>{label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>TEXT SIZE</Text>
-              <View style={styles.sizeControl}>
-                <TouchableOpacity style={styles.sizeBtn}
-                  onPress={() => updateAppearance({ fontSize: Math.max(FONT_SIZE.min, appearance.fontSize - FONT_SIZE.step) })}>
-                  <TextFontIcon size={16} color={theme.colors.textPrimary} />
-                </TouchableOpacity>
-                <View style={[styles.sizeFillTrack, { backgroundColor: theme.colors.border }]}>
-                  <View style={[styles.sizeFill, {
-                    width: `${((appearance.fontSize - FONT_SIZE.min) / (FONT_SIZE.max - FONT_SIZE.min)) * 100}%` as any,
-                    backgroundColor: theme.colors.primary,
-                  }]} />
-                </View>
-                <TouchableOpacity style={styles.sizeBtn}
-                  onPress={() => updateAppearance({ fontSize: Math.min(FONT_SIZE.max, appearance.fontSize + FONT_SIZE.step) })}>
-                  <TextFontIcon size={24} color={theme.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-              <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>TYPOGRAPHY</Text>
-              <View style={styles.fontGrid}>
-                {FONTS.map(f => (
-                  <TouchableOpacity key={f}
-                    style={[styles.fontCard, { backgroundColor: theme.colors.darkerBg },
-                      appearance.fontStyle === f && { borderColor: theme.colors.primary, backgroundColor: theme.colors.primary + '11' }]}
-                    onPress={() => updateAppearance({ fontStyle: f })}>
-                    <Text style={[styles.fontPreview, { color: appearance.fontStyle === f ? theme.colors.primary : theme.colors.textPrimary, fontFamily: FONT_FAMILIES[f] }]}>Aa</Text>
-                    <Text style={[styles.fontLabel, { color: theme.colors.textSecondary }]}>{f}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </ScrollView>
-          </Animated.View>
-        </Pressable>
-      </Modal>
+      <SpeedSheet visible={showSpeed} onClose={() => setShowSpeed(false)} />
+      <AppearanceSheet visible={showAppearance} onClose={() => setShowAppearance(false)} />
 
       {/* ── Edit Modal ── */}
       {showEdit && (
@@ -1207,22 +1000,6 @@ function makeStyles(theme: Theme) {
     bookmarkDate: { fontSize: 11 },
     emptyState: { alignItems: 'center', paddingVertical: 40, gap: 10 },
     emptyText: { fontSize: 14, fontWeight: '600', textAlign: 'center', lineHeight: 22 },
-
-    themeGrid: { flexDirection: 'row', gap: 10, marginBottom: 24 },
-    themeItem: {
-      flex: 1, height: 56, borderRadius: 12,
-      borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-      justifyContent: 'center', alignItems: 'center',
-    },
-    themeLabel: { fontSize: 13, fontWeight: '700' },
-    sizeControl: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 },
-    sizeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.darkerBg, justifyContent: 'center', alignItems: 'center' },
-    sizeFillTrack: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-    sizeFill: { height: 6, borderRadius: 3 },
-    fontGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    fontCard: { width: '31%', aspectRatio: 1, borderRadius: 12, padding: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
-    fontPreview: { fontSize: 24, fontWeight: '600', marginBottom: 4 },
-    fontLabel: { fontSize: 11, fontWeight: '700' },
 
     voiceOption: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 14, marginBottom: 8 },
     voiceCatalogRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
