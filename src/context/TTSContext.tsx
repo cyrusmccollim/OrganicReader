@@ -6,7 +6,7 @@ import { segmentText, Sentence } from '../services/tts/TextSegmenter';
 import { SentenceTiming } from '../services/tts/TimingAccumulator';
 import { TTSBuffer, BufferSegment } from '../services/tts/TTSBuffer';
 import { SimpleAudio } from '../services/tts/SimpleAudio';
-import { usePlayback } from './PlaybackContext';
+import { useReaderSettings } from './ReaderSettingsContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TTSModelEntry, findModel, modelKey, ALL_MODELS } from '../config/ttsModels';
 
@@ -51,7 +51,7 @@ interface TTSContextType {
 const TTSContext = createContext<TTSContextType>(null!);
 
 export function TTSProvider({ children }: { children: React.ReactNode }) {
-  const { autoSkip } = usePlayback();
+  const { autoSkip } = useReaderSettings();
 
   const [ttsState, setTtsState] = useState<TTSState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

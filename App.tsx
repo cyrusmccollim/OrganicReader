@@ -12,7 +12,7 @@ import { TextEditModal } from './src/components/TextEditModal';
 import { LinkImportModal } from './src/components/LinkImportModal';
 import { ThemeProvider, useTheme } from './src/ThemeContext';
 import { LibraryProvider } from './src/context/LibraryContext';
-import { PlaybackProvider } from './src/context/PlaybackContext';
+import { ReaderSettingsProvider } from './src/context/ReaderSettingsContext';
 import { TTSProvider } from './src/context/TTSContext';
 import { useLibraryImport } from './src/hooks/useLibraryImport';
 import { pickPhotoText } from './src/services/ocr';
@@ -211,11 +211,11 @@ export function App() {
   return (
     <ThemeProvider>
       <LibraryProvider>
-        <PlaybackProvider>
+        <ReaderSettingsProvider>
           <TTSProvider>
             <AppContent />
           </TTSProvider>
-        </PlaybackProvider>
+        </ReaderSettingsProvider>
       </LibraryProvider>
     </ThemeProvider>
   );

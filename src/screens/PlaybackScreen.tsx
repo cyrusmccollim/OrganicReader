@@ -23,7 +23,8 @@ import { DocumentViewer } from '../components/DocumentViewer';
 import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
 import { writeText } from '../services/LibraryRepository';
-import { usePlayback, ReaderTheme, ReaderFont, FONT_FAMILIES } from '../context/PlaybackContext';
+import { useReaderSettings } from '../context/ReaderSettingsContext';
+import { FONT_FAMILIES, FONT_SIZE, PLAYBACK_SPEED, READER_PALETTES, ReaderFont, ReaderTheme } from '../config/readerSettings';
 import { ALL_MODELS, getLanguageLabels, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
 import { useLibraryImport } from '../hooks/useLibraryImport';
@@ -102,19 +103,10 @@ interface Props {
   onBack: () => void;
 }
 
-const FONTS: ReaderFont[] = ['System', 'Serif', 'Sans', 'Mono', 'Modern', 'Classic'];
-const THEMES: { id: ReaderTheme; label: string; color: string; text: string }[] = [
-  { id: 'light',   label: 'Light',   color: '#ffffff', text: '#1a1a1a' },
-  { id: 'dark',    label: 'Dark',    color: '#121212', text: '#e0e0e0' },
-  { id: 'sepia',   label: 'Sepia',   color: '#f4ecd8', text: '#5b4636' },
-  { id: 'organic', label: 'Organic', color: '#0d1a0e', text: '#c4d8b4' },
-];
+const FONTS = Object.keys(FONT_FAMILIES) as ReaderFont[];
+const THEMES = Object.keys(READER_PALETTES) as ReaderTheme[];
 
-const FONT_S_MIN = 12;
-const FONT_S_MAX = 36;
-
-const SPEED_MIN = 0.5;
-const SPEED_MAX = 2.0;
+const { min: SPEED_MIN, max: SPEED_MAX } = PLAYBACK_SPEED;
 
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v));
@@ -265,8 +257,8 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const { files, addBookmark, removeBookmark, updateProgress, markOpened, updateFile } = useLibrary();
   const {
     appearance, updateAppearance,
-    autoSkip, updateAutoSkip, playerSettings, updatePlayerSettings,
-  } = usePlayback();
+    autoSkip, updateAutoSkip, player, updatePlayer,
+  } = useReaderSettings();
   const {
     ttsState, errorMessage, downloadProgress, downloadLanguage,
     sentences, activeSentenceIndex, activeSentenceTiming,
@@ -527,9 +519,9 @@ export function PlaybackScreen({ file, onBack }: Props) {
   }, [isPlaying, play, pause, ttsState, seekToFraction, file.progress]);
 
   const handleSpeedChange = useCallback(async (speed: number) => {
-    updatePlayerSettings({ playbackSpeed: speed });
+    updatePlayer({ playbackSpeed: speed });
     await setSpeed(speed);
-  }, [updatePlayerSettings, setSpeed]);
+  }, [updatePlayer, setSpeed]);
 
   const toggleProps = {
     primaryColor: theme.colors.primary,
@@ -684,7 +676,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
       )}
 
       {/* ── TTS Panel ── */}
-      {!playerSettings.autoHidePlayer && (
+      {!player.autoHidePlayer && (
         <View style={[styles.ttsPanel, { backgroundColor: theme.colors.darkBg, borderTopColor: theme.colors.border }]}>
           {/* Scrubbable progress bar */}
           <View style={styles.progressRow}>
@@ -744,7 +736,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
               onPress={() => setShowSpeed(true)}
               activeOpacity={0.8}>
               <Text style={[styles.speedText, { color: theme.colors.textPrimary }]}>
-                {playerSettings.playbackSpeed}x
+                {player.playbackSpeed}x
               </Text>
             </TouchableOpacity>
           </View>
@@ -802,8 +794,8 @@ export function PlaybackScreen({ file, onBack }: Props) {
             <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary, marginTop: 20 }]}>PLAYER</Text>
             <View style={styles.settingsCard}>
               <ArtifactToggle {...toggleProps} label="Auto-hide controls during playback"
-                value={playerSettings.autoHidePlayer}
-                onValueChange={(v) => updatePlayerSettings({ autoHidePlayer: v })} />
+                value={player.autoHidePlayer}
+                onValueChange={(v) => updatePlayer({ autoHidePlayer: v })} />
             </View>
           </Animated.View>
         </Pressable>
@@ -830,7 +822,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
               </View>
               <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>PLAYER BEHAVIOR</Text>
               <View style={styles.settingsCard}>
-                <ArtifactToggle {...toggleProps} label="Auto-scroll to active text" value={playerSettings.autoScroll} onValueChange={(v) => updatePlayerSettings({ autoScroll: v })} />
+                <ArtifactToggle {...toggleProps} label="Auto-scroll to active text" value={player.autoScroll} onValueChange={(v) => updatePlayer({ autoScroll: v })} />
               </View>
             </ScrollView>
           </Animated.View>
@@ -1020,7 +1012,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
             </View>
             <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Playback Speed</Text>
             <SpeedSlider
-              value={playerSettings.playbackSpeed}
+              value={player.playbackSpeed}
               onChange={handleSpeedChange}
               primaryColor={theme.colors.primary}
               borderColor={theme.colors.border}
@@ -1045,29 +1037,32 @@ export function PlaybackScreen({ file, onBack }: Props) {
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>THEME</Text>
               <View style={styles.themeGrid}>
-                {THEMES.map(t => (
-                  <TouchableOpacity key={t.id}
-                    style={[styles.themeItem, { backgroundColor: t.color },
-                      appearance.theme === t.id && { borderColor: theme.colors.primary, borderWidth: 2 }]}
-                    onPress={() => updateAppearance({ theme: t.id })}>
-                    <Text style={[styles.themeLabel, { color: t.text }]}>{t.label}</Text>
-                  </TouchableOpacity>
-                ))}
+                {THEMES.map(id => {
+                  const { label, background, text } = READER_PALETTES[id];
+                  return (
+                    <TouchableOpacity key={id}
+                      style={[styles.themeItem, { backgroundColor: background },
+                        appearance.theme === id && { borderColor: theme.colors.primary, borderWidth: 2 }]}
+                      onPress={() => updateAppearance({ theme: id })}>
+                      <Text style={[styles.themeLabel, { color: text }]}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
               <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>TEXT SIZE</Text>
               <View style={styles.sizeControl}>
                 <TouchableOpacity style={styles.sizeBtn}
-                  onPress={() => updateAppearance({ fontSize: Math.max(FONT_S_MIN, appearance.fontSize - 2) })}>
+                  onPress={() => updateAppearance({ fontSize: Math.max(FONT_SIZE.min, appearance.fontSize - FONT_SIZE.step) })}>
                   <TextFontIcon size={16} color={theme.colors.textPrimary} />
                 </TouchableOpacity>
                 <View style={[styles.sizeFillTrack, { backgroundColor: theme.colors.border }]}>
                   <View style={[styles.sizeFill, {
-                    width: `${((appearance.fontSize - FONT_S_MIN) / (FONT_S_MAX - FONT_S_MIN)) * 100}%` as any,
+                    width: `${((appearance.fontSize - FONT_SIZE.min) / (FONT_SIZE.max - FONT_SIZE.min)) * 100}%` as any,
                     backgroundColor: theme.colors.primary,
                   }]} />
                 </View>
                 <TouchableOpacity style={styles.sizeBtn}
-                  onPress={() => updateAppearance({ fontSize: Math.min(FONT_S_MAX, appearance.fontSize + 2) })}>
+                  onPress={() => updateAppearance({ fontSize: Math.min(FONT_SIZE.max, appearance.fontSize + FONT_SIZE.step) })}>
                   <TextFontIcon size={24} color={theme.colors.textPrimary} />
                 </TouchableOpacity>
               </View>

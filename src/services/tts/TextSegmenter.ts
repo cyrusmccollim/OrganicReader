@@ -1,4 +1,4 @@
-import { AutoSkipSettings } from '../../context/PlaybackContext';
+import { AutoSkipSettings } from '../../config/readerSettings';
 
 export interface Sentence {
   index: number;

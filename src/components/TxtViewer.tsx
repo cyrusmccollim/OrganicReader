@@ -1,17 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from '../ThemeContext';
-import { usePlayback, FONT_FAMILIES } from '../context/PlaybackContext';
+import { FONT_FAMILIES, READER_PALETTES } from '../config/readerSettings';
+import { useReaderSettings } from '../context/ReaderSettingsContext';
 import { Theme } from '../theme';
 import { ViewerHandle } from '../types';
 import { Sentence } from '../services/tts/TextSegmenter';
-
-const THEME_COLORS: Record<string, { bg: string; text: string }> = {
-  light:   { bg: '#ffffff', text: '#1a1a1a' },
-  dark:    { bg: '#121212', text: '#e0e0e0' },
-  sepia:   { bg: '#f4ecd8', text: '#5b4636' },
-  organic: { bg: '#0d1a0e', text: '#c4d8b4' },
-};
 
 interface Props {
   text: string;
@@ -38,25 +32,17 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
   initialProgress, onScrollProgress,
 }, ref) => {
   const { theme } = useTheme();
-  const { appearance } = usePlayback();
+  const { appearance } = useReaderSettings();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
-  const readerTheme = THEME_COLORS[appearance.theme] ?? THEME_COLORS.organic;
+  const palette = READER_PALETTES[appearance.theme];
   const fontFamily  = FONT_FAMILIES[appearance.fontStyle];
   const fontSize    = appearance.fontSize;
 
-  // Per-reader-theme highlight colors.
-  // Light/dark: use the accent primary with opacity appended as 8-digit hex.
-  // Sepia/organic: fixed colours that complement those palettes.
-  const wordHighlightStyle = useMemo(() => {
-    let bg: string;
-    switch (appearance.theme) {
-      case 'sepia':  bg = 'rgba(139, 90, 43, 0.50)';  break;
-      case 'organic': bg = 'rgba(100, 200, 100, 0.40)'; break;
-      default:       bg = theme.colors.primary + '55';
-    }
-    return { backgroundColor: bg, borderRadius: 3 };
-  }, [appearance.theme, theme.colors.primary]);
+  const wordHighlightStyle = useMemo(
+    () => ({ backgroundColor: palette.highlight ?? theme.colors.primary + '55', borderRadius: 3 }),
+    [palette, theme.colors.primary],
+  );
   const [activeSearch, setActiveSearch] = useState('');
   const [searchCurrent, setSearchCurrent] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
@@ -163,7 +149,7 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
 
     const textStyle = [
       styles.text,
-      { fontSize, lineHeight: fontSize * 1.65, color: readerTheme.text },
+      { fontSize, lineHeight: fontSize * 1.65, color: palette.text },
       fontFamily ? { fontFamily } : null,
     ];
 
@@ -215,14 +201,14 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
         })}
       </View>
     );
-  }, [ttsLines, activeSentenceIndex, onSentenceTap, sentences, styles, fontSize, readerTheme, fontFamily, wordHighlightStyle]);
+  }, [ttsLines, activeSentenceIndex, onSentenceTap, sentences, styles, fontSize, palette, fontFamily, wordHighlightStyle]);
 
   const renderSearchContent = useCallback(() => {
     if (!content) return null;
 
     const textStyle = [
       styles.text,
-      { fontSize, lineHeight: fontSize * 1.65, color: readerTheme.text },
+      { fontSize, lineHeight: fontSize * 1.65, color: palette.text },
       fontFamily ? { fontFamily } : null,
     ];
 
@@ -251,12 +237,12 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
         })}
       </Text>
     );
-  }, [content, activeSearch, searchCurrent, styles, fontSize, readerTheme, fontFamily]);
+  }, [content, activeSearch, searchCurrent, styles, fontSize, palette, fontFamily]);
 
   return (
     <ScrollView
       ref={scrollRef}
-      style={[styles.scroll, { backgroundColor: readerTheme.bg }]}
+      style={[styles.scroll, { backgroundColor: palette.background }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={200}
