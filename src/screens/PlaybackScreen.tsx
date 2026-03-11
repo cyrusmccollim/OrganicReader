@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   Modal,
   ScrollView,
-  Switch,
+  Alert,
   TextInput,
   PanResponder,
   Animated,
@@ -21,6 +21,9 @@ import { LibraryFile, Bookmark, ViewerHandle } from '../types';
 import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { AppearanceSheet } from './playback/AppearanceSheet';
+import { AutoSkipSheet } from './playback/AutoSkipSheet';
+import { BookmarksSheet } from './playback/BookmarksSheet';
+import { OptionsSheet } from './playback/OptionsSheet';
 import { SpeedSheet } from './playback/SpeedSheet';
 import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
@@ -41,11 +44,8 @@ import {
   GoForward10SecIcon,
   VoiceIcon,
   Search01Icon,
-  Delete01Icon,
-  Settings01Icon,
   Cancel01Icon,
   ArrowUp01Icon,
-  Edit02Icon,
   Tick01Icon,
 } from 'hugeicons-react-native';
 
@@ -104,21 +104,6 @@ interface Props {
   onBack: () => void;
 }
 
-function ArtifactToggle({
-  label, value, onValueChange, primaryColor, borderColor, textColor, rowStyle, labelStyle,
-}: {
-  label: string; value: boolean; onValueChange: (v: boolean) => void;
-  primaryColor: string; borderColor: string; textColor: string; rowStyle: any; labelStyle: any;
-}) {
-  return (
-    <View style={rowStyle}>
-      <Text style={[labelStyle, { color: textColor }]}>{label}</Text>
-      <Switch value={value} onValueChange={onValueChange}
-        trackColor={{ true: primaryColor, false: borderColor }} thumbColor="#fff" />
-    </View>
-  );
-}
-
 function formatTime(ms: number) {
   const totalSec = Math.floor(ms / 1000);
   const h = Math.floor(totalSec / 3600);
@@ -134,10 +119,8 @@ const LANGUAGE_LABELS = getLanguageLabels();
 export function PlaybackScreen({ file, onBack }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { files, addBookmark, removeBookmark, updateProgress, markOpened, updateFile } = useLibrary();
-  const {
-    autoSkip, updateAutoSkip, player, updatePlayer,
-  } = useReaderSettings();
+  const { files, addBookmark, updateProgress, markOpened, updateFile } = useLibrary();
+  const { player } = useReaderSettings();
   const {
     ttsState, errorMessage, downloadProgress, downloadLanguage,
     sentences, activeSentenceIndex, activeSentenceTiming,
@@ -244,9 +227,6 @@ export function PlaybackScreen({ file, onBack }: Props) {
     if (showVoicePicker) setSelectedLangTab(activeModelEntry?.label ?? 'All');
   }, [showVoicePicker, activeModelEntry?.label]);
 
-  const moreDismiss       = useSwipeToDismiss(() => setShowMore(false));
-  const autoSkipDismiss   = useSwipeToDismiss(() => setShowAutoSkip(false));
-  const bookmarksDismiss  = useSwipeToDismiss(() => setShowBookmarks(false));
   const voiceDismiss      = useSwipeToDismiss(() => setShowVoicePicker(false));
 
   // Animated progress bar — driven per-sentence, animates smoothly over sentence duration.
@@ -397,12 +377,17 @@ export function PlaybackScreen({ file, onBack }: Props) {
 
   useEffect(() => { setSpeed(player.playbackSpeed); }, [setSpeed, player.playbackSpeed]);
 
-  const toggleProps = {
-    primaryColor: theme.colors.primary,
-    borderColor: theme.colors.border,
-    textColor: theme.colors.textPrimary,
-    rowStyle: styles.toggleRow,
-    labelStyle: styles.toggleLabel,
+  const openEditor = async () => {
+    setEditLoading(true);
+    try {
+      setEditText(await loadDocumentText(file));
+      setShowMore(false);
+      setShowEdit(true);
+    } catch (e) {
+      Alert.alert('Could Not Edit', e instanceof Error ? e.message : String(e));
+    } finally {
+      setEditLoading(false);
+    }
   };
 
   const ttsActive = ttsState !== 'idle' && ttsState !== 'error' && sentences.length > 0;
@@ -617,130 +602,21 @@ export function PlaybackScreen({ file, onBack }: Props) {
         </View>
       )}
 
-      {/* ── More Modal ── */}
-      <Modal visible={showMore} transparent animationType="slide" onRequestClose={() => setShowMore(false)}>
-        <Pressable style={styles.overlay} onPress={() => setShowMore(false)}>
-          <Animated.View
-            style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: moreDismiss.translateY }] }]}
-            {...moreDismiss.panHandlers}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Options</Text>
-            <View style={styles.actionList}>
-              <TouchableOpacity style={[styles.actionRow, { backgroundColor: theme.colors.darkerBg }]} onPress={openSearch}>
-                <Search01Icon size={20} color={theme.colors.textPrimary} />
-                <Text style={[styles.actionText, { color: theme.colors.textPrimary }]}>Search in Document</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.actionRow, { backgroundColor: theme.colors.darkerBg }]}
-                onPress={() => { setShowMore(false); setShowBookmarks(true); }}>
-                <Bookmark01Icon size={20} color={theme.colors.textPrimary} />
-                <Text style={[styles.actionText, { color: theme.colors.textPrimary }]}>Bookmarks</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.actionRow, { backgroundColor: theme.colors.darkerBg }]}
-                onPress={() => { setShowMore(false); setShowAutoSkip(true); }}>
-                <Settings01Icon size={20} color={theme.colors.textPrimary} />
-                <Text style={[styles.actionText, { color: theme.colors.textPrimary }]}>Auto-Skip Settings</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.actionRow, { backgroundColor: theme.colors.darkerBg }]}
-                onPress={async () => {
-                  setShowMore(false);
-                  setEditLoading(true);
-                  try {
-                    setEditText(await loadDocumentText(file));
-                    setShowEdit(true);
-                  } catch (e) {
-                    console.error('Failed to load text for editing:', e);
-                    setEditText('');
-                    setShowEdit(true);
-                  } finally {
-                    setEditLoading(false);
-                  }
-                }}>
-                <Edit02Icon size={20} color={theme.colors.textPrimary} />
-                <Text style={[styles.actionText, { color: theme.colors.textPrimary }]}>
-                  {editLoading ? 'Loading...' : 'Edit'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary, marginTop: 20 }]}>PLAYER</Text>
-            <View style={styles.settingsCard}>
-              <ArtifactToggle {...toggleProps} label="Auto-hide controls during playback"
-                value={player.autoHidePlayer}
-                onValueChange={(v) => updatePlayer({ autoHidePlayer: v })} />
-            </View>
-          </Animated.View>
-        </Pressable>
-      </Modal>
-
-      {/* ── Auto-Skip Modal ── */}
-      <Modal visible={showAutoSkip} transparent animationType="slide" onRequestClose={() => setShowAutoSkip(false)}>
-        <Pressable style={styles.overlay} onPress={() => setShowAutoSkip(false)}>
-          <Animated.View style={[styles.sheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: autoSkipDismiss.translateY }] }]} {...autoSkipDismiss.panHandlers}
-            onStartShouldSetResponder={() => true}>
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Auto-Skip Settings</Text>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>SKIP ARTIFACTS</Text>
-              <View style={styles.settingsCard}>
-                <ArtifactToggle {...toggleProps} label="Headers & Footers" value={autoSkip.headers} onValueChange={(v) => updateAutoSkip({ headers: v, footers: v })} />
-                <ArtifactToggle {...toggleProps} label="Inline Citations [1], (Author...)" value={autoSkip.citations} onValueChange={(v) => updateAutoSkip({ citations: v })} />
-                <ArtifactToggle {...toggleProps} label="Parentheses (...)" value={autoSkip.parentheses} onValueChange={(v) => updateAutoSkip({ parentheses: v })} />
-                <ArtifactToggle {...toggleProps} label="Brackets [...]" value={autoSkip.brackets} onValueChange={(v) => updateAutoSkip({ brackets: v })} />
-                <ArtifactToggle {...toggleProps} label="Curly Braces {...}" value={autoSkip.braces} onValueChange={(v) => updateAutoSkip({ braces: v })} />
-                <ArtifactToggle {...toggleProps} label="Web Links & URLs" value={autoSkip.urls} onValueChange={(v) => updateAutoSkip({ urls: v })} />
-              </View>
-              <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>PLAYER BEHAVIOR</Text>
-              <View style={styles.settingsCard}>
-                <ArtifactToggle {...toggleProps} label="Auto-scroll to active text" value={player.autoScroll} onValueChange={(v) => updatePlayer({ autoScroll: v })} />
-              </View>
-            </ScrollView>
-          </Animated.View>
-        </Pressable>
-      </Modal>
-
-      {/* ── Bookmarks Modal ── */}
-      <Modal visible={showBookmarks} transparent animationType="slide" onRequestClose={() => setShowBookmarks(false)}>
-        <Pressable style={styles.overlay} onPress={() => setShowBookmarks(false)}>
-          <Animated.View style={[styles.sheet, styles.tallSheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: bookmarksDismiss.translateY }] }]} {...bookmarksDismiss.panHandlers}
-            onStartShouldSetResponder={() => true}>
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Bookmarks</Text>
-            <Text style={[styles.bookmarkHint, { color: theme.colors.textSecondary }]}>
-              Tap the bookmark icon in the toolbar to save your current position.
-            </Text>
-            {bookmarks.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Bookmark01Icon size={40} color={theme.colors.textSecondary} />
-                <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>No bookmarks yet</Text>
-              </View>
-            ) : (
-              <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 8 }}>
-                {bookmarks.map(b => (
-                  <View key={b.id} style={[styles.bookmarkRow, { borderBottomColor: theme.colors.border }]}>
-                    <TouchableOpacity style={{ flex: 1 }} onPress={() => jumpToBookmark(b)}>
-                      <Text style={[styles.bookmarkLabel, { color: theme.colors.textPrimary }]}>{b.label}</Text>
-                      <Text style={[styles.bookmarkDate, { color: theme.colors.textSecondary }]}>
-                        {new Date(b.createdAt).toLocaleDateString()}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => removeBookmark(file.id, b.id)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Delete01Icon size={18} color="#e05555" />
-                    </TouchableOpacity>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-          </Animated.View>
-        </Pressable>
-      </Modal>
+      <OptionsSheet
+        visible={showMore}
+        onClose={() => setShowMore(false)}
+        onSearch={openSearch}
+        onBookmarks={() => { setShowMore(false); setShowBookmarks(true); }}
+        onAutoSkip={() => { setShowMore(false); setShowAutoSkip(true); }}
+        onEdit={editLoading ? undefined : openEditor}
+      />
+      <AutoSkipSheet visible={showAutoSkip} onClose={() => setShowAutoSkip(false)} />
+      <BookmarksSheet
+        visible={showBookmarks}
+        onClose={() => setShowBookmarks(false)}
+        file={liveFile}
+        onSelect={jumpToBookmark}
+      />
 
       {/* ── Voice Catalog Modal ── */}
       <Modal visible={showVoicePicker} transparent animationType="slide" onRequestClose={() => { setShowVoicePicker(false); setVoiceSearch(''); }}>
@@ -970,34 +846,11 @@ function makeStyles(theme: Theme) {
 
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
     sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingTop: 0, paddingBottom: 40 },
-    tallSheet: { maxHeight: '75%' },
     hugeSheet: { maxHeight: '92%' },
     handleWrap: { paddingTop: 14, paddingBottom: 8, alignItems: 'center' },
     handle: { width: 40, height: 4, borderRadius: 2 },
     sheetTitle: { fontSize: 18, fontWeight: '800', textAlign: 'center', marginBottom: 20 },
-    sectionLabel: {
-      fontSize: 11, fontWeight: '800', letterSpacing: 1.5,
-      textTransform: 'uppercase', marginBottom: 10, marginTop: 4,
-    },
-
-    actionList: { gap: 10 },
-    actionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 14 },
-    actionText: { fontSize: 15, fontWeight: '600' },
-
     settingsCard: { backgroundColor: theme.colors.darkerBg, borderRadius: 16, overflow: 'hidden', marginBottom: 20 },
-    toggleRow: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
-    },
-    toggleLabel: { fontSize: 14, fontWeight: '600', flex: 1, paddingRight: 12 },
-
-    bookmarkHint: { fontSize: 12, fontWeight: '500', textAlign: 'center', marginBottom: 16, lineHeight: 18 },
-    bookmarkRow: {
-      flexDirection: 'row', alignItems: 'center',
-      paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    bookmarkLabel: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
-    bookmarkDate: { fontSize: 11 },
     emptyState: { alignItems: 'center', paddingVertical: 40, gap: 10 },
     emptyText: { fontSize: 14, fontWeight: '600', textAlign: 'center', lineHeight: 22 },
 
