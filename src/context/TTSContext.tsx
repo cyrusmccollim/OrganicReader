@@ -5,7 +5,7 @@ import { detectLanguage } from '../services/tts/LanguageDetector';
 import { segmentText, Sentence } from '../services/tts/TextSegmenter';
 import { SentenceTiming } from '../services/tts/TimingAccumulator';
 import { TTSBuffer, BufferSegment } from '../services/tts/TTSBuffer';
-import { SimpleAudio } from '../services/tts/SimpleAudio';
+import { SimpleAudio, onAudioProgress } from '../services/tts/SimpleAudio';
 import { useReaderSettings } from './ReaderSettingsContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TTSModelEntry, findModel, modelKey, ALL_MODELS } from '../config/ttsModels';
@@ -102,7 +102,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
   // Subscribe to AudioProgress -- ONLY update positionWithinFileRef (no setState = no re-renders)
   useEffect(() => {
     progressSubRef.current?.remove();
-    progressSubRef.current = SimpleAudio.onProgress((posMs) => {
+    progressSubRef.current = onAudioProgress((posMs) => {
       positionWithinFileRef.current = posMs;
     });
     return () => {

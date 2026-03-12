@@ -2,8 +2,8 @@ import { AutoSkipSettings } from '../../config/readerSettings';
 
 export interface Sentence {
   index: number;
-  text: string;     // original raw slice of rawText -- shown to user
-  ttsText: string;  // auto-skip processed version -- fed to TTS engine
+  text: string; // slice of the document text -- shown to user
+  ttsText: string; // auto-skip processed version -- fed to TTS engine
   charStart: number;
   charEnd: number;
 }
@@ -19,60 +19,48 @@ interface RawSentence {
 
 /**
  * Split a single paragraph of text into sentences, tracking absolute positions
- * within the full normalized rawText (via globalStart offset).
+ * within the full document (via globalStart offset).
  */
 function splitParagraph(text: string, globalStart: number): RawSentence[] {
-  const re = /([.!?]+)(\s+)(?=[A-Z"'])/g;
   const results: RawSentence[] = [];
   let last = 0;
+  const takeUntil = (end: number) => {
+    const sentence = text.slice(last, end).trim();
+    if (!sentence) return;
+    const start = globalStart + text.indexOf(sentence, last);
+    results.push({ text: sentence, start, end: start + sentence.length });
+  };
 
-  for (const match of text.matchAll(re)) {
-    const punctEnd = match.index! + match[1].length;
-    const candidate = text.slice(last, punctEnd).trimEnd();
-    if (ABBREV.test(candidate)) continue;
-    const t = candidate.trim();
-    if (!t) continue;
-    const localStart = text.indexOf(t, last);
-    results.push({
-      text: t,
-      start: globalStart + localStart,
-      end: globalStart + localStart + t.length,
-    });
-    last = punctEnd + 1;
+  for (const match of text.matchAll(/([.!?]+)(\s+)(?=[A-Z"'])/g)) {
+    const punctuationEnd = match.index + match[1].length;
+    if (ABBREV.test(text.slice(last, punctuationEnd))) continue;
+    takeUntil(punctuationEnd);
+    last = punctuationEnd + 1;
   }
-
-  const remainder = text.slice(last).trim();
-  if (remainder) {
-    const localStart = text.indexOf(remainder, last);
-    results.push({
-      text: remainder,
-      start: globalStart + localStart,
-      end: globalStart + localStart + remainder.length,
-    });
-  }
+  takeUntil(text.length);
 
   return results;
 }
 
 /**
- * Split the full normalized text into sentences.
+ * Split the full text into sentences.
  * Paragraph breaks (2+ consecutive newlines) act as hard boundaries so
  * sentences never span across paragraphs.
  */
-function splitSentences(normalized: string): RawSentence[] {
+function splitSentences(documentText: string): RawSentence[] {
   const results: RawSentence[] = [];
   const paraBreakRe = /\n{2,}/g;
   let segStart = 0;
 
-  for (const m of normalized.matchAll(paraBreakRe)) {
-    const paraText = normalized.slice(segStart, m.index!);
+  for (const m of documentText.matchAll(paraBreakRe)) {
+    const paraText = documentText.slice(segStart, m.index);
     if (paraText.trim()) {
       results.push(...splitParagraph(paraText, segStart));
     }
-    segStart = m.index! + m[0].length;
+    segStart = m.index + m[0].length;
   }
 
-  const remaining = normalized.slice(segStart);
+  const remaining = documentText.slice(segStart);
   if (remaining.trim()) {
     results.push(...splitParagraph(remaining, segStart));
   }
@@ -107,7 +95,11 @@ function shouldSkipSentence(text: string, settings: AutoSkipSettings): boolean {
 
   if (settings.headers) {
     const trimmed = text.trim();
-    if (trimmed.length < 80 && trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed)) {
+    if (
+      trimmed.length < 80 &&
+      trimmed === trimmed.toUpperCase() &&
+      /[A-Z]/.test(trimmed)
+    ) {
       return true;
     }
   }
@@ -125,7 +117,7 @@ function splitLongSentence(text: string, maxLen: number): string[] {
   const parts: string[] = [];
   let last = 0;
   for (const match of text.matchAll(re)) {
-    const end = match.index! + match[0].length;
+    const end = match.index + match[0].length;
     const chunk = text.slice(last, end).trim();
     if (chunk.length > 0) parts.push(chunk);
     last = end;
@@ -135,46 +127,41 @@ function splitLongSentence(text: string, maxLen: number): string[] {
   return parts.length > 1 ? parts : [text];
 }
 
-export function segmentText(rawText: string, autoSkip: AutoSkipSettings): Sentence[] {
-  // Normalize line endings so positions in sentences match positions in TxtViewer content
-  const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const raw = splitSentences(normalized);
+/**
+ * Splits a document (as returned by loadDocumentText) into speakable sentences.
+ * charStart/charEnd index into `documentText`.
+ */
+export function segmentText(
+  documentText: string,
+  autoSkip: AutoSkipSettings,
+): Sentence[] {
   const sentences: Sentence[] = [];
-  let idx = 0;
+  const add = (ttsText: string, charStart: number, charEnd: number) =>
+    sentences.push({
+      index: sentences.length,
+      text: documentText.slice(charStart, charEnd),
+      ttsText,
+      charStart,
+      charEnd,
+    });
 
-  for (const { text: rawSentence, start: rawStart, end: rawEnd } of raw) {
-    const ttsText = applyAutoSkip(rawSentence, autoSkip);
-
+  for (const { text, start, end } of splitSentences(documentText)) {
+    const ttsText = applyAutoSkip(text, autoSkip);
     if (shouldSkipSentence(ttsText, autoSkip)) continue;
 
+    // Auto-skip may have removed characters, so chunk boundaries within a long
+    // sentence are mapped back to the document proportionally.
     const chunks = splitLongSentence(ttsText, 400);
-
-    if (chunks.length === 1) {
-      sentences.push({
-        index: idx++,
-        text: normalized.slice(rawStart, rawEnd),
-        ttsText: chunks[0],
-        charStart: rawStart,
-        charEnd: rawEnd,
-      });
-    } else {
-      let chunkCharStart = rawStart;
-      for (let ci = 0; ci < chunks.length; ci++) {
-        const proportion = chunks[ci].length / ttsText.length;
-        const charLen = Math.round((rawEnd - rawStart) * proportion);
-        const chunkCharEnd = ci === chunks.length - 1
-          ? rawEnd
-          : Math.min(chunkCharStart + charLen, rawEnd);
-        sentences.push({
-          index: idx++,
-          text: normalized.slice(chunkCharStart, chunkCharEnd),
-          ttsText: chunks[ci],
-          charStart: chunkCharStart,
-          charEnd: chunkCharEnd,
-        });
-        chunkCharStart = chunkCharEnd;
-      }
-    }
+    let chunkStart = start;
+    chunks.forEach((chunk, i) => {
+      const length = Math.round(
+        (end - start) * (chunk.length / ttsText.length),
+      );
+      const chunkEnd =
+        i === chunks.length - 1 ? end : Math.min(chunkStart + length, end);
+      add(chunk, chunkStart, chunkEnd);
+      chunkStart = chunkEnd;
+    });
   }
 
   return sentences;

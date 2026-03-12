@@ -88,7 +88,10 @@ class SimpleAudioModule(reactContext: ReactApplicationContext) :
     fun resume(promise: Promise) {
         handler.post {
             try {
-                player?.start()
+                player?.let {
+                    it.playbackParams = PlaybackParams().setSpeed(rate)
+                    it.start()
+                }
                 startProgress()
                 promise.resolve(null)
             } catch (e: Exception) {
@@ -125,18 +128,12 @@ class SimpleAudioModule(reactContext: ReactApplicationContext) :
         handler.post {
             rate = newRate.toFloat()
             try {
-                player?.playbackParams = PlaybackParams().setSpeed(rate)
+                // Setting a speed starts a paused player, so leave that to resume().
+                player?.takeIf { it.isPlaying }?.playbackParams = PlaybackParams().setSpeed(rate)
                 promise.resolve(null)
             } catch (e: Exception) {
                 promise.reject("AUDIO_ERROR", e.message)
             }
-        }
-    }
-
-    @ReactMethod
-    fun getPosition(promise: Promise) {
-        handler.post {
-            promise.resolve(player?.currentPosition?.toDouble() ?: 0.0)
         }
     }
 

@@ -2,7 +2,7 @@ import { EmitterSubscription } from 'react-native';
 import { Sentence } from './TextSegmenter';
 import { SentenceTiming, buildSentenceTiming } from './TimingAccumulator';
 import { synthesize, deleteTempFile, bumpEpoch, currentEpoch } from './TTSEngine';
-import { SimpleAudio } from './SimpleAudio';
+import { SimpleAudio, onAudioComplete, onAudioError } from './SimpleAudio';
 
 export interface BufferSegment {
   sentenceIndex: number;
@@ -54,11 +54,11 @@ export class TTSBuffer {
     this.nextGenIndex = fromIndex;
     this.cumulativeMs = fromMs;
 
-    this.completionSub = SimpleAudio.onComplete(() => {
+    this.completionSub = onAudioComplete(() => {
       if (!this.cancelled) this.handleComplete();
     });
-    this.errorSub = SimpleAudio.onError((err) => {
-      if (!this.cancelled) this.onError(new Error(err));
+    this.errorSub = onAudioError((err) => {
+      if (!this.cancelled) this.onError(err);
     });
 
     this.runLoop();
@@ -102,7 +102,7 @@ export class TTSBuffer {
     });
 
     const upcoming = this.readySegments[0];
-    if (upcoming) SimpleAudio.preWarm(upcoming.path);
+    if (upcoming) SimpleAudio.preWarm(upcoming.path).catch(() => {});
   }
 
   private async runLoop() {
