@@ -3,8 +3,8 @@ import { EmitterSubscription } from 'react-native';
 import { ensureModel, deleteModel, isDownloadedAsync, listAll, cancelActiveDownload } from '../services/tts/ModelRegistry';
 import { detectLanguage } from '../services/tts/LanguageDetector';
 import { segmentText, Sentence } from '../services/tts/TextSegmenter';
-import { SentenceTiming } from '../services/tts/TimingAccumulator';
-import { TTSBuffer, BufferSegment } from '../services/tts/TTSBuffer';
+import { SpeechQueue } from '../services/tts/SpeechQueue';
+import { resolveJump, sentenceIndexAt } from '../services/tts/script';
 import { SimpleAudio, onAudioProgress } from '../services/tts/SimpleAudio';
 import { useReaderSettings } from './ReaderSettingsContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -21,6 +21,11 @@ export type TTSState =
   | 'paused'
   | 'seeking'
   | 'error';
+
+/** A new object for every sentence, and for every jump within one. */
+interface SentenceTiming {
+  durationMs: number;
+}
 
 interface TTSContextType {
   ttsState: TTSState;
@@ -68,16 +73,13 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
 
   const rawTextRef = useRef<string>('');
   const overrideEntryRef = useRef<TTSModelEntry | null>(null);
-  const sampleRateRef = useRef(22050);
-  const bufferRef = useRef<TTSBuffer | null>(null);
-  const timingsRef = useRef<SentenceTiming[]>([]);
+  const queueRef = useRef<SpeechQueue | null>(null);
+  const durationsRef = useRef(new Map<number, number>());
   const sentencesRef = useRef<Sentence[]>([]);
   const totalCharsRef = useRef(1);
-  const totalEstimatedMsRef = useRef(0);
+  const msPerCharRef = useRef(0);
   const modelReadyRef = useRef(false);
 
-  // Active segment tracking
-  const activeTimingRef = useRef<SentenceTiming | null>(null);
   // Position within CURRENT audio segment (ms), updated by AudioProgress events.
   // NOT state -- no re-renders.
   const positionWithinFileRef = useRef(0);
@@ -111,55 +113,40 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const flushBuffer = useCallback(() => {
-    bufferRef.current?.flush();
-    bufferRef.current = null;
-    activeTimingRef.current = null;
+  const stopSpeaking = useCallback(() => {
+    queueRef.current?.dispose();
+    queueRef.current = null;
     positionWithinFileRef.current = 0;
   }, []);
 
-  const onSegmentGenerated = useCallback((timing: SentenceTiming) => {
-    timingsRef.current.push(timing);
-  }, []);
+  const handleSentenceStart = useCallback((index: number, durationMs: number, positionMs: number) => {
+    const { charStart, ttsText } = sentencesRef.current[index];
+    durationsRef.current.set(index, durationMs);
+    positionWithinFileRef.current = positionMs;
+    setActiveSentenceTiming({ durationMs });
+    setActiveSentenceIndex(index);
+    setProgressFraction(charStart / totalCharsRef.current);
 
-  const onSegmentReady = useCallback((segment: BufferSegment) => {
-    activeTimingRef.current = segment.timing;
-    setActiveSentenceTiming(segment.timing);
-    setActiveSentenceIndex(segment.sentenceIndex);
-
-    const sent = sentencesRef.current[segment.sentenceIndex];
-    if (sent) setProgressFraction(sent.charStart / totalCharsRef.current);
-
-    // Estimate total duration ONCE from the first-ever segment timing
-    if (totalEstimatedMsRef.current === 0 && segment.timing.durationMs > 0) {
-      const segTtsLen = sentencesRef.current[segment.sentenceIndex]?.ttsText.length ?? 1;
-      const totalTtsChars = sentencesRef.current.reduce((s, r) => s + r.ttsText.length, 0);
-      if (segTtsLen > 0 && totalTtsChars > 0) {
-        const msPerChar = segment.timing.durationMs / segTtsLen;
-        const estimated = Math.round(msPerChar * totalTtsChars);
-        totalEstimatedMsRef.current = estimated;
-        setTotalEstimatedMs(estimated);
-      }
+    // The first sentence sets the pace, so the total doesn't jump around
+    if (msPerCharRef.current === 0) {
+      msPerCharRef.current = durationMs / ttsText.length;
+      const ttsLength = sentencesRef.current.reduce((sum, s) => sum + s.ttsText.length, 0);
+      setTotalEstimatedMs(Math.round(msPerCharRef.current * ttsLength));
     }
 
     setTtsState('playing');
-  }, []);
-
-  const onBufferError = useCallback((err: Error) => {
-    console.warn('TTS buffer error:', err);
-    setTtsState('error');
   }, []);
 
   const initTTS = useCallback(async (rawText: string) => {
     if (!rawText.trim()) return;
 
     rawTextRef.current = rawText;
-    flushBuffer();
+    stopSpeaking();
     modelReadyRef.current = false;
     setErrorMessage(null);
 
-    timingsRef.current = [];
-    totalEstimatedMsRef.current = 0;
+    durationsRef.current.clear();
+    msPerCharRef.current = 0;
     setTotalEstimatedMs(0);
     setActiveSentenceIndex(0);
     setActiveSentenceTiming(null);
@@ -192,7 +179,6 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
       const model = await ensureModel(entry, (f) => {
         if (!alreadyDownloaded) setDownloadProgress(f);
       });
-      sampleRateRef.current = model.entry.sampleRate;
       setActiveModelEntry(model.entry);
       await refreshDownloadedModels();
     } catch (err: any) {
@@ -208,23 +194,25 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     setDownloadLanguage(null);
     modelReadyRef.current = true;
     setTtsState('ready');
-  }, [autoSkip, flushBuffer, refreshDownloadedModels]);
+  }, [autoSkip, stopSpeaking, refreshDownloadedModels]);
 
-  const startBuffer = useCallback((fromIndex: number) => {
-    flushBuffer();
-    timingsRef.current = [];
-    // Don't reset totalEstimatedMs on seek -- keep the estimate we computed from first segment
-
-    const sents = sentencesRef.current;
-    bufferRef.current = new TTSBuffer(
-      fromIndex > 0 ? sents.slice(fromIndex) : sents,
-      sampleRateRef.current,
-      onSegmentReady,
-      onSegmentGenerated,
-      onBufferError,
-    );
-    bufferRef.current.start(0, 0);
-  }, [flushBuffer, onSegmentReady, onSegmentGenerated, onBufferError]);
+  const speakFrom = useCallback((index: number) => {
+    stopSpeaking();
+    queueRef.current = new SpeechQueue(sentencesRef.current, index, {
+      onSentenceStart: handleSentenceStart,
+      onFinished: () => {
+        stopSpeaking();
+        setActiveSentenceIndex(0);
+        setTtsState('ready');
+      },
+      onError: (err) => {
+        console.warn('Speech failed:', err);
+        stopSpeaking();
+        setErrorMessage(`Playback failed: ${err.message}`);
+        setTtsState('error');
+      },
+    });
+  }, [stopSpeaking, handleSentenceStart]);
 
   const play = useCallback(async () => {
     if (ttsState === 'downloading' || ttsState === 'loading') return;
@@ -235,29 +223,27 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (ttsState === 'ready' || !bufferRef.current) {
-      startBuffer(activeSentenceIndex);
+    if (ttsState === 'ready' || !queueRef.current) {
+      speakFrom(activeSentenceIndex);
       return;
     }
 
-    await SimpleAudio.resume();
     setTtsState('playing');
-  }, [ttsState, activeSentenceIndex, startBuffer, initTTS]);
+    queueRef.current.resume();
+  }, [ttsState, activeSentenceIndex, speakFrom, initTTS]);
 
   const pause = useCallback(async () => {
-    await SimpleAudio.pause();
+    queueRef.current?.pause();
     setTtsState('paused');
   }, []);
 
   const stop = useCallback(() => {
-    flushBuffer();
-    SimpleAudio.stop().catch(() => {});
+    stopSpeaking();
     setTtsState(modelReadyRef.current ? 'ready' : 'idle');
     setActiveSentenceIndex(0);
     setActiveSentenceTiming(null);
     setProgressFraction(0);
-    timingsRef.current = [];
-  }, [flushBuffer]);
+  }, [stopSpeaking]);
 
   const seekToSentence = useCallback((index: number) => {
     const sents = sentencesRef.current;
@@ -268,45 +254,29 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     setProgressFraction(sents[index].charStart / totalCharsRef.current);
 
     // Fast path: already synthesized — plays instantly.
-    if (bufferRef.current?.seekTo(index)) return;
+    if (queueRef.current?.seekTo(index)) return;
 
-    // Not cached — flush and restart synthesis directly from target.
     setTtsState('seeking');
-    startBuffer(index);
-  }, [startBuffer]);
+    speakFrom(index);
+  }, [speakFrom]);
 
   const seekToFraction = useCallback(async (f: number) => {
-    const targetChar = f * totalCharsRef.current;
+    seekToSentence(sentenceIndexAt({ text: rawTextRef.current, sentences: sentencesRef.current }, f));
+  }, [seekToSentence]);
+
+  const jumpSeconds = useCallback((delta: number) => {
+    if (!queueRef.current) return;
     const sents = sentencesRef.current;
-    let targetIdx = 0;
-    for (let i = 0; i < sents.length; i++) {
-      if (sents[i].charStart <= targetChar) targetIdx = i;
-      else break;
-    }
-    seekToSentence(targetIdx);
-  }, [seekToSentence]);
-
-  const jumpSeconds = useCallback(async (delta: number) => {
-    const timing = activeTimingRef.current;
-    if (!timing) return;
-
-    const absoluteMs = timing.startMs + positionWithinFileRef.current;
-    const targetMs = absoluteMs + delta * 1000;
-
-    const timings = timingsRef.current;
-    let targetSentIdx = timing.sentenceIndex;
-    for (let i = 0; i < timings.length; i++) {
-      if (targetMs >= timings[i].startMs && targetMs < timings[i].endMs) {
-        targetSentIdx = timings[i].sentenceIndex;
-        if (timings[i].sentenceIndex === timing.sentenceIndex) {
-          await SimpleAudio.seekTo(targetMs - timings[i].startMs);
-          return;
-        }
-        break;
-      }
-    }
-    seekToSentence(targetSentIdx);
-  }, [seekToSentence]);
+    const target = resolveJump(
+      sents.length,
+      i => durationsRef.current.get(i) ?? msPerCharRef.current * sents[i].ttsText.length,
+      { index: activeSentenceIndex, positionMs: positionWithinFileRef.current },
+      delta * 1000,
+    );
+    if (queueRef.current.seekTo(target.index, target.positionMs)) return;
+    setTtsState('seeking');
+    speakFrom(target.index);
+  }, [activeSentenceIndex, speakFrom]);
 
   const setSpeed = useCallback(async (speed: number) => {
     await SimpleAudio.setRate(speed);
