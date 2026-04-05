@@ -5,10 +5,10 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  TextInput,
   Animated,
 } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
+import { SearchField } from '../components/SearchField';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
@@ -16,9 +16,7 @@ import { useLibrary } from '../context/LibraryContext';
 import { formatLastOpened } from '../utils/formatDate';
 import {
   MoreVerticalIcon,
-  Search01Icon,
   Delete01Icon,
-  Cancel01Icon,
   Bookmark01Icon,
 } from 'hugeicons-react-native';
 
@@ -154,22 +152,12 @@ export function LibraryScreen({ onOpenFile }: { onOpenFile?: (file: LibraryFile)
         </View>
 
         {/* Search bar */}
-        <View style={styles.searchBar}>
-          <Search01Icon size={16} color={theme.colors.textSecondary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search documents..."
-            placeholderTextColor={theme.colors.textSecondary}
-            value={search}
-            onChangeText={setSearch}
-            selectionColor={theme.colors.primary}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Cancel01Icon size={16} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
-          )}
-        </View>
+        <SearchField
+          style={styles.searchBar}
+          placeholder="Search documents..."
+          value={search}
+          onChange={setSearch}
+        />
 
         {/* Filter pills */}
         <ScrollView
@@ -270,19 +258,7 @@ function makeStyles(theme: Theme) {
     },
     headerTitle: { fontSize: 24, fontWeight: '800', color: colors.primary },
     headerCount: { fontSize: 13, color: colors.textSecondary },
-    searchBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderRadius: borderRadius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    searchInput: { flex: 1, fontSize: 14, color: colors.textPrimary, padding: 0 },
+    searchBar: { marginBottom: spacing.md },
     filterRow: { gap: spacing.sm, paddingBottom: spacing.md },
     filterPill: {
       paddingVertical: 6,

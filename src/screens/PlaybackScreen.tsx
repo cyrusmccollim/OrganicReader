@@ -4,32 +4,27 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Modal,
-  ScrollView,
   Alert,
   TextInput,
   PanResponder,
   Animated,
   Easing,
-  Pressable,
   ActivityIndicator,
-  Image,
 } from 'react-native';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile, Bookmark, ViewerHandle } from '../types';
-import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { AppearanceSheet } from './playback/AppearanceSheet';
 import { AutoSkipSheet } from './playback/AutoSkipSheet';
 import { BookmarksSheet } from './playback/BookmarksSheet';
 import { OptionsSheet } from './playback/OptionsSheet';
 import { SpeedSheet } from './playback/SpeedSheet';
+import { VoiceSheet } from './playback/VoiceSheet';
 import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
 import { writeText } from '../services/LibraryRepository';
 import { useReaderSettings } from '../context/ReaderSettingsContext';
-import { ALL_MODELS, LANGUAGES, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
 import { useLibraryImport } from '../hooks/useLibraryImport';
 import { loadDocumentText } from '../services/documentText';
@@ -46,58 +41,7 @@ import {
   Search01Icon,
   Cancel01Icon,
   ArrowUp01Icon,
-  Tick01Icon,
 } from 'hugeicons-react-native';
-
-// ── Silhouette sprite avatar ──────────────────────────────────────────────────
-// Sprite: 2400×808, 2 rows × 6 cols, alternating M/F (index 0=M,1=F,2=M…)
-const SPRITE = require('../assets/set-grey-silhouette-avatars.png');
-const SPRITE_COLS = 6;
-const SPRITE_CELL_W = 400;
-const SPRITE_CELL_H = 404;
-const AVATAR_SIZE = 48;
-const SCALE = AVATAR_SIZE / SPRITE_CELL_W;
-
-const FEMALE_FIRSTS = new Set([
-  'amanda','elise','priya','olivia','luna','mei','sophie','clara',
-  'alba','jenny','cori','lada','olena','mirka','lili','anna','berta',
-  'femke','lotte','gosia','irina','natia','linh','sita','paola','eva','kerstin',
-]);
-
-const MALE_FRAMES   = [0, 2, 4, 7, 9, 11];
-const FEMALE_FRAMES = [1, 3, 5, 6, 8, 10];
-
-function spriteIndexForVoice(voiceLabel: string): number {
-  const first = voiceLabel.split(/[\s(]/)[0].toLowerCase();
-  const isFemale = FEMALE_FIRSTS.has(first);
-  let h = 0;
-  for (let i = 0; i < voiceLabel.length; i++) h = (Math.imul(31, h) + voiceLabel.charCodeAt(i)) | 0;
-  const pool = isFemale ? FEMALE_FRAMES : MALE_FRAMES;
-  return pool[Math.abs(h) % pool.length];
-}
-
-function SilhouetteAvatar({ voiceLabel, borderColor }: { voiceLabel: string; borderColor: string }) {
-  const frameIdx = spriteIndexForVoice(voiceLabel);
-  const col = frameIdx % SPRITE_COLS;
-  const row = Math.floor(frameIdx / SPRITE_COLS);
-  const offsetX = -(col * SPRITE_CELL_W * SCALE);
-  const offsetY = -(row * SPRITE_CELL_H * SCALE);
-  return (
-    <View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, borderWidth: 1, borderColor, overflow: 'hidden' }}>
-      <Image
-        source={SPRITE}
-        style={{
-          width: SPRITE_CELL_W * SCALE * SPRITE_COLS,
-          height: SPRITE_CELL_H * SCALE * 2,
-          position: 'absolute',
-          left: offsetX,
-          top: offsetY,
-        }}
-      />
-    </View>
-  );
-}
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface Props {
   file: LibraryFile;
@@ -124,8 +68,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
     sentences, activeSentenceIndex, activeSentenceTiming,
     // activeSentenceTiming used for progress bar animation only
     progressFraction, totalEstimatedMs, totalChars,
-    downloadedModels, activeModelEntry,
-    initTTS, play, pause, stop, seekToFraction, seekToSentence, jumpSeconds, setSpeed, setVoice, cancelDownload,
+    initTTS, play, pause, stop, seekToFraction, seekToSentence, jumpSeconds, setSpeed, cancelDownload,
   } = useTTS();
   const { importText } = useLibraryImport();
 
@@ -214,18 +157,9 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const [showMore, setShowMore] = useState(false);
   const [showAutoSkip, setShowAutoSkip] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
-  const [voiceSearch, setVoiceSearch] = useState('');
-  const [selectedLangTab, setSelectedLangTab] = useState('All');
   const [bookmarkFlash, setBookmarkFlash] = useState(false);
   const bookmarkFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (bookmarkFlashTimer.current) clearTimeout(bookmarkFlashTimer.current); }, []);
-
-  // Auto-select language tab when voice picker opens
-  useEffect(() => {
-    if (showVoicePicker) setSelectedLangTab(activeModelEntry?.language ?? 'All');
-  }, [showVoicePicker, activeModelEntry?.language]);
-
-  const voiceDismiss      = useSwipeToDismiss(() => setShowVoicePicker(false));
 
   // Animated progress bar — driven per-sentence, animates smoothly over sentence duration.
   // Lives outside React state so it never causes PlaybackScreen re-renders on its own.
@@ -389,21 +323,6 @@ export function PlaybackScreen({ file, onBack }: Props) {
   };
 
   const ttsActive = ttsState !== 'idle' && ttsState !== 'error' && sentences.length > 0;
-
-  // Filtered voices for voice catalog
-  const filteredVoices = useMemo(() => {
-    const q = voiceSearch.toLowerCase();
-    return ALL_MODELS.filter(m => {
-      const langMatch = selectedLangTab === 'All' || m.language === selectedLangTab;
-      if (!langMatch) return false;
-      if (!q) return true;
-      return (
-        m.voiceLabel.toLowerCase().includes(q) ||
-        m.language.toLowerCase().includes(q) ||
-        m.langCode.toLowerCase().includes(q)
-      );
-    });
-  }, [voiceSearch, selectedLangTab]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.darkBg }]}>
@@ -616,137 +535,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
         onSelect={jumpToBookmark}
       />
 
-      {/* ── Voice Catalog Modal ── */}
-      <Modal visible={showVoicePicker} transparent animationType="slide" onRequestClose={() => { setShowVoicePicker(false); setVoiceSearch(''); }}>
-        <Pressable style={styles.overlay} onPress={() => { setShowVoicePicker(false); setVoiceSearch(''); }}>
-          <Animated.View
-            style={[styles.sheet, styles.hugeSheet, { backgroundColor: theme.colors.surface, transform: [{ translateY: voiceDismiss.translateY }] }]}
-            onStartShouldSetResponder={() => true}
-          >
-            {/* Handle responds to swipe-to-dismiss; content scrolls freely */}
-            <View style={styles.handleWrap} {...voiceDismiss.panHandlers}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
-            </View>
-            <Text style={[styles.sheetTitle, { color: theme.colors.textPrimary }]}>Voices</Text>
-
-            {/* Search bar */}
-            <View style={[styles.voiceSearchWrap, { backgroundColor: theme.colors.darkerBg, borderColor: theme.colors.border }]}>
-              <Search01Icon size={15} color={theme.colors.textSecondary} />
-              <TextInput
-                style={[styles.voiceSearchInput, { color: theme.colors.textPrimary }]}
-                placeholder="Search by name, language, or region…"
-                placeholderTextColor={theme.colors.textSecondary}
-                value={voiceSearch}
-                onChangeText={setVoiceSearch}
-                autoCorrect={false}
-                selectionColor={theme.colors.primary}
-              />
-              {voiceSearch.length > 0 && (
-                <TouchableOpacity onPress={() => setVoiceSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Cancel01Icon size={14} color={theme.colors.textSecondary} />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* Language tab bar */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.langTabBar}
-              contentContainerStyle={styles.langTabBarContent}
-            >
-              {['All', ...LANGUAGES].map(lang => {
-                const isActive = selectedLangTab === lang;
-                return (
-                  <TouchableOpacity
-                    key={lang}
-                    onPress={() => setSelectedLangTab(lang)}
-                    style={[
-                      styles.langTab,
-                      { borderColor: theme.colors.border, backgroundColor: theme.colors.darkerBg },
-                      isActive && { borderColor: theme.colors.primary, backgroundColor: theme.colors.primary + '22' },
-                    ]}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[
-                      styles.langTabText,
-                      { color: theme.colors.textSecondary },
-                      isActive && { color: theme.colors.primary, fontWeight: '700' },
-                    ]}>
-                      {lang}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            {/* Voice list */}
-            <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 8 }}>
-              {filteredVoices.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <VoiceIcon size={36} color={theme.colors.textSecondary} />
-                  <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>No voices found</Text>
-                </View>
-              ) : (
-                <View style={[styles.settingsCard, { marginBottom: 24 }]}>
-                  {filteredVoices.map((m, idx) => {
-                    const key = modelKey(m);
-                    const activeKey = activeModelEntry ? modelKey(activeModelEntry) : '';
-                    const isSelected = key === activeKey;
-                    const isDownloaded = downloadedModels.some(d => d.voiceDirName === m.voiceDirName);
-                    const voiceName = m.voiceLabel.replace(/\s*\([^)]+\)/g, '').trim();
-                    const isLast = idx === filteredVoices.length - 1;
-                    return (
-                      <TouchableOpacity
-                        key={key}
-                        style={[
-                          styles.voiceCatalogRow,
-                          !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
-                          isSelected && { backgroundColor: theme.colors.primary + '18' },
-                        ]}
-                        onPress={() => { setVoice(m); setShowVoicePicker(false); setVoiceSearch(''); }}
-                        activeOpacity={0.7}
-                      >
-                        <SilhouetteAvatar
-                          voiceLabel={m.voiceLabel}
-                          borderColor={isSelected ? theme.colors.primary : isDownloaded ? theme.colors.primary + '60' : theme.colors.border}
-                        />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={[
-                              styles.voiceName,
-                              { color: isSelected ? theme.colors.primary : theme.colors.textPrimary },
-                              isSelected && { fontWeight: '800' },
-                            ]}>
-                              {voiceName}
-                            </Text>
-                          </View>
-                          <Text style={[styles.voiceSub, { color: theme.colors.textSecondary }]}>
-                            {selectedLangTab === 'All' ? `${m.language} · ` : ''}
-                            {m.langCode.toUpperCase()}
-                            {isDownloaded && !isSelected && (
-                              <Text style={{ color: theme.colors.primary + 'AA' }}> · Downloaded</Text>
-                            )}
-                            {isSelected && (
-                              <Text style={{ color: theme.colors.primary }}> · Playing</Text>
-                            )}
-                          </Text>
-                        </View>
-                        {isSelected ? (
-                          <Tick01Icon size={18} color={theme.colors.primary} />
-                        ) : isDownloaded ? (
-                          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.primary + '80' }} />
-                        ) : null}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-            </ScrollView>
-          </Animated.View>
-        </Pressable>
-      </Modal>
-
+      <VoiceSheet visible={showVoicePicker} onClose={() => setShowVoicePicker(false)} />
       <SpeedSheet visible={showSpeed} onClose={() => setShowSpeed(false)} />
       <AppearanceSheet visible={showAppearance} onClose={() => setShowAppearance(false)} />
 
@@ -841,35 +630,6 @@ function makeStyles(theme: Theme) {
     },
     speedBtn: { width: 52, height: 48, borderRadius: 24, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
     speedText: { fontSize: 13, fontWeight: '800' },
-
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-    sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingTop: 0, paddingBottom: 40 },
-    hugeSheet: { maxHeight: '92%' },
-    handleWrap: { paddingTop: 14, paddingBottom: 8, alignItems: 'center' },
-    handle: { width: 40, height: 4, borderRadius: 2 },
-    sheetTitle: { fontSize: 18, fontWeight: '800', textAlign: 'center', marginBottom: 20 },
-    settingsCard: { backgroundColor: theme.colors.darkerBg, borderRadius: 16, overflow: 'hidden', marginBottom: 20 },
-    emptyState: { alignItems: 'center', paddingVertical: 40, gap: 10 },
-    emptyText: { fontSize: 14, fontWeight: '600', textAlign: 'center', lineHeight: 22 },
-
-    voiceOption: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 14, marginBottom: 8 },
-    voiceCatalogRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-    voiceName: { fontSize: 15, fontWeight: '700' },
-    voiceSub: { fontSize: 12 },
-    voiceSearchWrap: {
-      flexDirection: 'row', alignItems: 'center', gap: 8,
-      borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10,
-      marginBottom: 8,
-    },
-    voiceSearchInput: { flex: 1, fontSize: 14, padding: 0 },
-    langTabBar: { flexGrow: 0, flexShrink: 0, minHeight: 42, marginBottom: 4 },
-    langTabBarContent: { gap: 8, paddingVertical: 4, paddingHorizontal: 2, alignItems: 'center' as const },
-    langTab: {
-      flexShrink: 0,
-      paddingHorizontal: 14, paddingVertical: 7,
-      borderRadius: 20, borderWidth: 1,
-    },
-    langTabText: { fontSize: 13, fontWeight: '600' },
   });
 }
 
