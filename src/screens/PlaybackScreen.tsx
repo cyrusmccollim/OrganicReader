@@ -29,7 +29,7 @@ import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
 import { writeText } from '../services/LibraryRepository';
 import { useReaderSettings } from '../context/ReaderSettingsContext';
-import { ALL_MODELS, getLanguageLabels, modelKey } from '../config/ttsModels';
+import { ALL_MODELS, LANGUAGES, modelKey } from '../config/ttsModels';
 import { useTTS } from '../context/TTSContext';
 import { useLibraryImport } from '../hooks/useLibraryImport';
 import { loadDocumentText } from '../services/documentText';
@@ -113,8 +113,6 @@ function formatTime(ms: number) {
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-
-const LANGUAGE_LABELS = getLanguageLabels();
 
 export function PlaybackScreen({ file, onBack }: Props) {
   const { theme } = useTheme();
@@ -224,8 +222,8 @@ export function PlaybackScreen({ file, onBack }: Props) {
 
   // Auto-select language tab when voice picker opens
   useEffect(() => {
-    if (showVoicePicker) setSelectedLangTab(activeModelEntry?.label ?? 'All');
-  }, [showVoicePicker, activeModelEntry?.label]);
+    if (showVoicePicker) setSelectedLangTab(activeModelEntry?.language ?? 'All');
+  }, [showVoicePicker, activeModelEntry?.language]);
 
   const voiceDismiss      = useSwipeToDismiss(() => setShowVoicePicker(false));
 
@@ -396,12 +394,12 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const filteredVoices = useMemo(() => {
     const q = voiceSearch.toLowerCase();
     return ALL_MODELS.filter(m => {
-      const langMatch = selectedLangTab === 'All' || m.label === selectedLangTab;
+      const langMatch = selectedLangTab === 'All' || m.language === selectedLangTab;
       if (!langMatch) return false;
       if (!q) return true;
       return (
         m.voiceLabel.toLowerCase().includes(q) ||
-        m.label.toLowerCase().includes(q) ||
+        m.language.toLowerCase().includes(q) ||
         m.langCode.toLowerCase().includes(q)
       );
     });
@@ -657,7 +655,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
               style={styles.langTabBar}
               contentContainerStyle={styles.langTabBarContent}
             >
-              {['All', ...LANGUAGE_LABELS].map(lang => {
+              {['All', ...LANGUAGES].map(lang => {
                 const isActive = selectedLangTab === lang;
                 return (
                   <TouchableOpacity
@@ -724,7 +722,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
                             </Text>
                           </View>
                           <Text style={[styles.voiceSub, { color: theme.colors.textSecondary }]}>
-                            {selectedLangTab === 'All' ? `${m.label} · ` : ''}
+                            {selectedLangTab === 'All' ? `${m.language} · ` : ''}
                             {m.langCode.toUpperCase()}
                             {isDownloaded && !isSelected && (
                               <Text style={{ color: theme.colors.primary + 'AA' }}> · Downloaded</Text>

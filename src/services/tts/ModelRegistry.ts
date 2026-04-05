@@ -1,275 +1,251 @@
+/** Downloads voice models and loads them into the native TTS engine. */
 import RNFS from 'react-native-fs';
 import { unzip } from 'react-native-zip-archive';
 import TTSManager from 'react-native-sherpa-onnx-offline-tts';
-import { ALL_MODELS, TTSModelEntry, onnxUrl, tokensUrl, meloFileUrl, ESPEAK_ZIP_URL } from '../../config/ttsModels';
+import {
+  ALL_MODELS,
+  ESPEAK_ZIP_URL,
+  TTSModelEntry,
+  dictZipUrl,
+  modelFileUrl,
+  modelKey,
+} from '../../config/ttsModels';
 
 const MODELS_DIR = `${RNFS.DocumentDirectoryPath}/tts-models`;
 const ESPEAK_DIR = `${MODELS_DIR}/espeak-ng-data`;
 
-export interface ActiveModel {
-  entry: TTSModelEntry;
-  modelPath: string;
-  tokensPath: string;
-  dataDirPath: string;
-  lexiconPath: string;
-  dictDirPath: string;
-  speakerId: number;
+/** Something a voice needs on disk: a file, or a directory shipped as a zip. */
+interface Asset {
+  kind: 'file' | 'zippedDirectory';
+  url: string;
+  path: string;
+  /** Anything smaller is an error page, not the asset. */
+  minBytes: number;
+  /** Approximate share of the voice's total download size. */
+  weight: number;
 }
 
-let activeJobId: number | null = null;
-let cancelled = false;
-let loadedModelKey: string | null = null;
+type ProgressListener = (fraction: number) => void;
 
-async function ensureDir(path: string) {
-  if (!await RNFS.exists(path)) await RNFS.mkdir(path);
+function assetPath(entry: TTSModelEntry, name: string): string {
+  return `${MODELS_DIR}/${entry.voiceDirName}/${name}`;
 }
 
-function throwIfCancelled() {
-  if (cancelled) throw new Error('Download cancelled');
-}
-
-async function downloadFile(
-  url: string,
-  dest: string,
-  minBytes: number,
-  onProgress?: (fraction: number) => void,
-): Promise<void> {
-  throwIfCancelled();
-  await RNFS.unlink(dest).catch(() => {});
-
-  const result = await new Promise<{ statusCode: number; bytesWritten: number }>((resolve, reject) => {
-    const { jobId, promise } = RNFS.downloadFile({
-      fromUrl: url,
-      toFile: dest,
-      progressInterval: 500,
-      connectionTimeout: 30000,
-      readTimeout: 120000,
-      progress: (res) => {
-        if (res.contentLength > 0) onProgress?.(res.bytesWritten / res.contentLength);
-      },
-    });
-    activeJobId = jobId;
-    promise.then(resolve).catch(reject);
+function assetsFor(entry: TTSModelEntry): Asset[] {
+  const file = (name: string, minBytes: number, weight: number): Asset => ({
+    kind: 'file',
+    url: modelFileUrl(entry, name),
+    path: assetPath(entry, name),
+    minBytes,
+    weight,
   });
 
-  activeJobId = null;
-  throwIfCancelled();
+  const assets = [
+    file(entry.modelOnnxName, 1_000_000, 85),
+    file('tokens.txt', 100, 3),
+  ];
+  if (entry.engine === 'piper') {
+    assets.push({
+      kind: 'zippedDirectory',
+      url: ESPEAK_ZIP_URL,
+      path: ESPEAK_DIR,
+      minBytes: 500_000,
+      weight: 12,
+    });
+  }
+  if (entry.lexiconName) assets.push(file(entry.lexiconName, 1_000, 2));
+  for (const name of entry.extraFiles ?? []) assets.push(file(name, 100, 1));
+  if (entry.dictDirName) {
+    assets.push({
+      kind: 'zippedDirectory',
+      url: dictZipUrl(entry),
+      path: assetPath(entry, entry.dictDirName),
+      minBytes: 1_000,
+      weight: 2,
+    });
+  }
+  return assets;
+}
 
-  if (result.statusCode < 200 || result.statusCode >= 300) {
-    await RNFS.unlink(dest).catch(() => {});
-    throw new Error(`HTTP ${result.statusCode} fetching ${url}`);
+async function isInstalled({ kind, path }: Asset): Promise<boolean> {
+  if (!(await RNFS.exists(path))) return false;
+  return kind === 'file' || (await RNFS.readDir(path)).length > 0;
+}
+
+async function missingAssets(entry: TTSModelEntry): Promise<Asset[]> {
+  const assets = assetsFor(entry);
+  const installed = await Promise.all(assets.map(isInstalled));
+  return assets.filter((_, i) => !installed[i]);
+}
+
+function removeFile(path: string): Promise<void> {
+  return RNFS.unlink(path).catch(() => {}); // usually just absent
+}
+
+/**
+ * Hugging Face answers small files with a relative redirect, which
+ * react-native-fs can't follow on Android. fetch can, so it finds the final URL.
+ */
+async function resolveRedirects(url: string): Promise<string> {
+  try {
+    const response = await fetch(url, { method: 'HEAD' });
+    return response.ok && response.url ? response.url : url;
+  } catch {
+    return url;
+  }
+}
+
+/** One ensureModel call. At most one runs at a time; a newer one replaces it. */
+class InstallJob {
+  readonly key: string;
+  readonly done: Promise<void>;
+  private cancelled = false;
+  private downloadId: number | null = null;
+
+  constructor(
+    entry: TTSModelEntry,
+    public onProgress: ProgressListener,
+    previous: InstallJob | null,
+  ) {
+    this.key = modelKey(entry);
+    this.done = this.run(entry, previous);
   }
 
-  const stat = await RNFS.stat(dest);
-  if (Number(stat.size) < minBytes) {
-    await RNFS.unlink(dest).catch(() => {});
-    throw new Error(`Download too small (${stat.size} bytes, expected ≥${minBytes}) for ${url}`);
-  }
-}
-
-export function cancelActiveDownload() {
-  cancelled = true;
-  if (activeJobId !== null) {
-    RNFS.stopDownload(activeJobId);
-    activeJobId = null;
-  }
-}
-
-async function ensureEspeakData(onProgress?: (fraction: number) => void): Promise<void> {
-  if (await RNFS.exists(ESPEAK_DIR)) {
-    const items = await RNFS.readDir(ESPEAK_DIR).catch(() => []);
-    if (items.length > 0) return;
+  cancel() {
+    this.cancelled = true;
+    if (this.downloadId !== null) RNFS.stopDownload(this.downloadId);
   }
 
-  const archive = `${MODELS_DIR}/espeak-ng-data.zip`;
-  await RNFS.unlink(archive).catch(() => {});
-  await downloadFile(ESPEAK_ZIP_URL, archive, 500_000, onProgress);
+  private async run(entry: TTSModelEntry, previous: InstallJob | null) {
+    previous?.cancel();
+    await previous?.done.catch(() => {}); // reported to its own caller
 
-  await unzip(archive, MODELS_DIR);
-  await RNFS.unlink(archive).catch(() => {});
-
-  if (!await RNFS.exists(ESPEAK_DIR)) {
-    throw new Error('espeak-ng-data extraction failed');
-  }
-}
-
-function voiceDir(entry: TTSModelEntry): string {
-  return `${MODELS_DIR}/${entry.voiceDirName}`;
-}
-
-// ── Piper download check ─────────────────────────────────────────────────────
-
-async function isPiperDownloaded(entry: TTSModelEntry): Promise<boolean> {
-  const dir = voiceDir(entry);
-  return await RNFS.exists(`${dir}/${entry.modelOnnxName}`) && await RNFS.exists(`${dir}/tokens.txt`);
-}
-
-async function isEspeakReady(): Promise<boolean> {
-  if (!await RNFS.exists(ESPEAK_DIR)) return false;
-  const items = await RNFS.readDir(ESPEAK_DIR).catch(() => []);
-  return items.length > 0;
-}
-
-// ── MeloTTS download check ──────────────────────────────────────────────────
-
-async function isMeloDownloaded(entry: TTSModelEntry): Promise<boolean> {
-  const dir = voiceDir(entry);
-  if (!await RNFS.exists(`${dir}/${entry.modelOnnxName}`)) return false;
-  if (!await RNFS.exists(`${dir}/tokens.txt`)) return false;
-  if (entry.lexiconName && !await RNFS.exists(`${dir}/${entry.lexiconName}`)) return false;
-  if (entry.dictDirName && !await RNFS.exists(`${dir}/${entry.dictDirName}`)) return false;
-  return true;
-}
-
-// ── Piper ensure ─────────────────────────────────────────────────────────────
-
-async function ensurePiper(
-  entry: TTSModelEntry,
-  onProgress?: (fraction: number) => void,
-): Promise<ActiveModel> {
-  const dir = voiceDir(entry);
-  const modelPath = `${dir}/${entry.modelOnnxName}`;
-  const tPath = `${dir}/tokens.txt`;
-
-  const modelReady = await isPiperDownloaded(entry);
-  const espeakReady = await isEspeakReady();
-
-  if (!modelReady) {
-    await ensureDir(dir);
-    await downloadFile(onnxUrl(entry), modelPath, 1_000_000, p => onProgress?.(p * 0.85));
-    await downloadFile(tokensUrl(entry), tPath, 100);
-    onProgress?.(0.88);
-  }
-
-  if (!espeakReady) {
-    await ensureEspeakData(p => onProgress?.(modelReady ? p : 0.88 + p * 0.12));
-  }
-
-  onProgress?.(1.0);
-
-  return {
-    entry, modelPath, tokensPath: tPath, dataDirPath: ESPEAK_DIR,
-    lexiconPath: '', dictDirPath: '', speakerId: 0,
-  };
-}
-
-// ── MeloTTS ensure ───────────────────────────────────────────────────────────
-
-async function ensureMeloDictDir(entry: TTSModelEntry, dir: string): Promise<void> {
-  if (!entry.dictDirName) return;
-  const dictDir = `${dir}/${entry.dictDirName}`;
-  if (await RNFS.exists(dictDir)) return;
-
-  // Download dict as zip from OrganicReaderAssets, since it's a directory tree
-  const ASSETS = 'https://cyrusmccollim.github.io/OrganicReaderAssets';
-  const archive = `${dir}/dict.zip`;
-  await downloadFile(`${ASSETS}/${entry.voiceDirName}-dict.zip`, archive, 1_000);
-  await unzip(archive, dir);
-  await RNFS.unlink(archive).catch(() => {});
-}
-
-async function ensureMelo(
-  entry: TTSModelEntry,
-  onProgress?: (fraction: number) => void,
-): Promise<ActiveModel> {
-  const dir = voiceDir(entry);
-
-  if (!await isMeloDownloaded(entry)) {
-    await ensureDir(dir);
-
-    // Download model.onnx (bulk of the download)
-    const modelPath = `${dir}/${entry.modelOnnxName}`;
-    if (!await RNFS.exists(modelPath)) {
-      await downloadFile(meloFileUrl(entry, entry.modelOnnxName), modelPath, 1_000_000, p => onProgress?.(p * 0.85));
+    const missing = await missingAssets(entry);
+    const totalWeight = missing.reduce((sum, { weight }) => sum + weight, 0);
+    let doneWeight = 0;
+    for (const asset of missing) {
+      await this.install(asset, fraction =>
+        this.onProgress((doneWeight + asset.weight * fraction) / totalWeight),
+      );
+      doneWeight += asset.weight;
     }
 
-    // Download tokens.txt
-    const tPath = `${dir}/tokens.txt`;
-    if (!await RNFS.exists(tPath)) {
-      await downloadFile(meloFileUrl(entry, 'tokens.txt'), tPath, 100);
-    }
-    onProgress?.(0.88);
+    this.throwIfCancelled();
+    await loadIntoEngine(entry);
+  }
 
-    // Download lexicon
-    if (entry.lexiconName) {
-      const lexPath = `${dir}/${entry.lexiconName}`;
-      if (!await RNFS.exists(lexPath)) {
-        await downloadFile(meloFileUrl(entry, entry.lexiconName), lexPath, 1_000);
-      }
-    }
-    onProgress?.(0.90);
+  private async install(asset: Asset, onProgress: ProgressListener) {
+    const directory = asset.path.slice(0, asset.path.lastIndexOf('/'));
+    // Download under a temporary name so an interrupted file never looks installed.
+    const download = `${asset.path}.part`;
+    await RNFS.mkdir(directory);
 
-    // Download extra files (FSTs etc)
-    if (entry.extraFiles) {
-      for (const f of entry.extraFiles) {
-        const fPath = `${dir}/${f}`;
-        if (!await RNFS.exists(fPath)) {
-          await downloadFile(meloFileUrl(entry, f), fPath, 100);
+    try {
+      await this.download(asset, download, onProgress);
+      if (asset.kind === 'zippedDirectory') {
+        await unzip(download, directory);
+        if (!(await isInstalled(asset))) {
+          throw new Error(`${asset.url} did not contain ${asset.path}`);
         }
+      } else {
+        await RNFS.moveFile(download, asset.path);
       }
+    } finally {
+      await removeFile(download);
     }
-    onProgress?.(0.93);
-
-    // Download dict directory (Chinese only — needs zip from OrganicReaderAssets)
-    await ensureMeloDictDir(entry, dir);
-    onProgress?.(0.95);
   }
 
-  onProgress?.(1.0);
+  private async download(
+    { url, minBytes }: Asset,
+    toFile: string,
+    onProgress: ProgressListener,
+  ) {
+    this.throwIfCancelled();
+    onProgress(0);
+    const fromUrl = await resolveRedirects(url);
+    this.throwIfCancelled();
 
-  const modelPath = `${dir}/${entry.modelOnnxName}`;
-  const tokensPath = `${dir}/tokens.txt`;
-  const lexiconPath = entry.lexiconName ? `${dir}/${entry.lexiconName}` : '';
-  const dictDirPath = entry.dictDirName ? `${dir}/${entry.dictDirName}` : '';
+    const { jobId, promise } = RNFS.downloadFile({
+      fromUrl,
+      toFile,
+      progressInterval: 500,
+      connectionTimeout: 30_000,
+      readTimeout: 120_000,
+      progress: ({ bytesWritten, contentLength }) => {
+        if (contentLength > 0) onProgress(bytesWritten / contentLength);
+      },
+    });
+    this.downloadId = jobId;
+    const { statusCode } = await promise.finally(() => {
+      this.downloadId = null;
+    });
+    this.throwIfCancelled();
 
-  return {
-    entry, modelPath, tokensPath, dataDirPath: '',
-    lexiconPath, dictDirPath, speakerId: entry.speakerId ?? 0,
-  };
+    if (statusCode < 200 || statusCode >= 300) {
+      throw new Error(`HTTP ${statusCode} fetching ${url}`);
+    }
+    const { size } = await RNFS.stat(toFile);
+    if (size < minBytes) {
+      throw new Error(`Download too small (${size} bytes) for ${url}`);
+    }
+  }
+
+  private throwIfCancelled() {
+    if (this.cancelled) throw new Error('Download cancelled');
+  }
 }
 
-// ── Public API ───────────────────────────────────────────────────────────────
+let activeJob: InstallJob | null = null;
+let loadedKey: string | null = null;
 
+async function loadIntoEngine(entry: TTSModelEntry): Promise<void> {
+  const key = modelKey(entry);
+  if (loadedKey === key) return;
+
+  const optionalPath = (name?: string) => (name ? assetPath(entry, name) : '');
+  loadedKey = null;
+  await TTSManager.initialize(
+    JSON.stringify({
+      modelPath: assetPath(entry, entry.modelOnnxName),
+      tokensPath: assetPath(entry, 'tokens.txt'),
+      dataDirPath: entry.engine === 'piper' ? ESPEAK_DIR : '',
+      lexiconPath: optionalPath(entry.lexiconName),
+      dictDirPath: optionalPath(entry.dictDirName),
+      speakerId: entry.speakerId,
+    }),
+  );
+  loadedKey = key;
+}
+
+/**
+ * Makes `entry` the engine's voice, downloading whatever is missing first.
+ * `onProgress` is only called when there is something to download. Asking for
+ * the voice that is already being installed joins that install; asking for a
+ * different one cancels it.
+ */
 export async function ensureModel(
   entry: TTSModelEntry,
-  onProgress?: (fraction: number) => void,
-): Promise<ActiveModel> {
-  cancelled = false;
-  await ensureDir(MODELS_DIR);
-
-  const model = entry.engine === 'melo'
-    ? await ensureMelo(entry, onProgress)
-    : await ensurePiper(entry, onProgress);
-
-  const cacheKey = `${model.entry.voiceDirName}:${model.speakerId}`;
-  if (loadedModelKey !== cacheKey) {
-    const cfg = JSON.stringify({
-      modelPath: model.modelPath,
-      tokensPath: model.tokensPath,
-      dataDirPath: model.dataDirPath,
-      lexiconPath: model.lexiconPath,
-      dictDirPath: model.dictDirPath,
-      speakerId: model.speakerId,
-    });
-    await TTSManager.initialize(cfg);
-    loadedModelKey = cacheKey;
+  onProgress: ProgressListener,
+): Promise<void> {
+  if (activeJob?.key === modelKey(entry)) {
+    activeJob.onProgress = onProgress;
+    return activeJob.done;
   }
 
-  return model;
+  const job = new InstallJob(entry, onProgress, activeJob);
+  activeJob = job;
+  try {
+    await job.done;
+  } finally {
+    if (activeJob === job) activeJob = null;
+  }
 }
 
-export async function isDownloadedAsync(entry: TTSModelEntry): Promise<boolean> {
-  if (entry.engine === 'melo') return isMeloDownloaded(entry);
-  return await isPiperDownloaded(entry) && await isEspeakReady();
+export function cancelActiveDownload(): void {
+  activeJob?.cancel();
 }
 
-export function listAll(): TTSModelEntry[] {
-  return ALL_MODELS;
-}
-
-export async function deleteModel(entry: TTSModelEntry): Promise<void> {
-  const dir = voiceDir(entry);
-  if (await RNFS.exists(dir)) await RNFS.unlink(dir);
-  // Invalidate cache so next ensureModel re-initializes the native engine
-  loadedModelKey = null;
+export async function listDownloadedModels(): Promise<TTSModelEntry[]> {
+  const missing = await Promise.all(ALL_MODELS.map(missingAssets));
+  return ALL_MODELS.filter((_, i) => missing[i].length === 0);
 }

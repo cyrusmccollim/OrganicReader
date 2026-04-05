@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import { EmitterSubscription } from 'react-native';
-import { ensureModel, deleteModel, isDownloadedAsync, listAll, cancelActiveDownload } from '../services/tts/ModelRegistry';
+import { cancelActiveDownload, ensureModel, listDownloadedModels } from '../services/tts/ModelRegistry';
+import { StorageKeys } from '../services/StorageKeys';
 import { detectLanguage } from '../services/tts/LanguageDetector';
 import { segmentText, Sentence } from '../services/tts/TextSegmenter';
 import { SpeechQueue } from '../services/tts/SpeechQueue';
@@ -9,8 +10,6 @@ import { SimpleAudio, onAudioProgress } from '../services/tts/SimpleAudio';
 import { useReaderSettings } from './ReaderSettingsContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TTSModelEntry, findModel, modelKey, ALL_MODELS } from '../config/ttsModels';
-
-const LAST_VOICE_KEY = 'tts_last_voice';
 
 export type TTSState =
   | 'idle'
@@ -50,7 +49,6 @@ interface TTSContextType {
   setSpeed: (speed: number) => Promise<void>;
   setVoice: (entry: TTSModelEntry) => void;
   cancelDownload: () => void;
-  deleteDownloadedModel: (entry: TTSModelEntry) => Promise<void>;
 }
 
 const TTSContext = createContext<TTSContextType>(null!);
@@ -87,14 +85,12 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
   const progressSubRef = useRef<EmitterSubscription | null>(null);
 
   const refreshDownloadedModels = useCallback(async () => {
-    const all = listAll();
-    const checked = await Promise.all(all.map(m => isDownloadedAsync(m)));
-    setDownloadedModels(all.filter((_, i) => checked[i]));
+    setDownloadedModels(await listDownloadedModels());
   }, []);
 
   useEffect(() => {
     refreshDownloadedModels();
-    AsyncStorage.getItem(LAST_VOICE_KEY).then(key => {
+    AsyncStorage.getItem(StorageKeys.LAST_VOICE).then(key => {
       if (!key) return;
       const entry = ALL_MODELS.find(m => modelKey(m) === key);
       if (entry) overrideEntryRef.current = entry;
@@ -166,20 +162,12 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     if (segs.length === 0) { setTtsState('idle'); return; }
 
     try {
-      await SimpleAudio.stop();
-      const alreadyDownloaded = await isDownloadedAsync(entry);
-      if (!alreadyDownloaded) {
+      setTtsState('loading');
+      await ensureModel(entry, (f) => {
         setTtsState('downloading');
         setDownloadLanguage(entry.voiceLabel);
-        setDownloadProgress(0);
-      } else {
-        setTtsState('loading');
-      }
-
-      const model = await ensureModel(entry, (f) => {
-        if (!alreadyDownloaded) setDownloadProgress(f);
+        setDownloadProgress(f);
       });
-      setActiveModelEntry(model.entry);
       await refreshDownloadedModels();
     } catch (err: any) {
       const msg = err?.message?.includes('cancelled')
@@ -284,7 +272,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
 
   const setVoice = useCallback((entry: TTSModelEntry) => {
     overrideEntryRef.current = entry;
-    AsyncStorage.setItem(LAST_VOICE_KEY, modelKey(entry)).catch(() => {});
+    AsyncStorage.setItem(StorageKeys.LAST_VOICE, modelKey(entry)).catch(() => {});
     if (rawTextRef.current) initTTS(rawTextRef.current);
   }, [initTTS]);
 
@@ -294,11 +282,6 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     setDownloadLanguage(null);
     setDownloadProgress(0);
   }, []);
-
-  const deleteDownloadedModel = useCallback(async (entry: TTSModelEntry) => {
-    await deleteModel(entry);
-    refreshDownloadedModels();
-  }, [refreshDownloadedModels]);
 
   const initTTSRef = useRef(initTTS);
   initTTSRef.current = initTTS;
@@ -311,7 +294,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
       downloadedModels, activeModelEntry,
       initTTS: (text) => initTTSRef.current(text),
       play, pause, stop, seekToFraction, seekToSentence, jumpSeconds,
-      setSpeed, setVoice, cancelDownload, deleteDownloadedModel,
+      setSpeed, setVoice, cancelDownload,
     }}>
       {children}
     </TTSContext.Provider>
