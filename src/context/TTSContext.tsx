@@ -1,301 +1,337 @@
-import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
-import { EmitterSubscription } from 'react-native';
-import { cancelActiveDownload, ensureModel, listDownloadedModels } from '../services/tts/ModelRegistry';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  ALL_MODELS,
+  TTSModelEntry,
+  findModel,
+  modelKey,
+} from '../config/ttsModels';
 import { StorageKeys } from '../services/StorageKeys';
 import { detectLanguage } from '../services/tts/LanguageDetector';
-import { segmentText, Sentence } from '../services/tts/TextSegmenter';
-import { SpeechQueue } from '../services/tts/SpeechQueue';
-import { resolveJump, sentenceIndexAt } from '../services/tts/script';
+import {
+  cancelActiveDownload,
+  ensureModel,
+  listDownloadedModels,
+} from '../services/tts/ModelRegistry';
+import {
+  EMPTY_SCRIPT,
+  Script,
+  resolveJump,
+  sentenceIndexAt,
+  sentenceSpan,
+} from '../services/tts/script';
 import { SimpleAudio, onAudioProgress } from '../services/tts/SimpleAudio';
+import { SpeechQueue } from '../services/tts/SpeechQueue';
+import { segmentText } from '../services/tts/TextSegmenter';
 import { useReaderSettings } from './ReaderSettingsContext';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { TTSModelEntry, findModel, modelKey, ALL_MODELS } from '../config/ttsModels';
 
-export type TTSState =
-  | 'idle'
-  | 'downloading'
-  | 'loading'
-  | 'ready'
-  | 'playing'
-  | 'paused'
-  | 'seeking'
-  | 'error';
+export type TTSStatus =
+  | { kind: 'idle' } // no voice loaded
+  | { kind: 'downloading'; voiceLabel: string; fraction: number }
+  | { kind: 'loading' }
+  | { kind: 'ready' }
+  | { kind: 'buffering' } // waiting for the first clip after play or seek
+  | { kind: 'playing' }
+  | { kind: 'paused' }
+  | { kind: 'finished' }
+  | { kind: 'error'; message: string };
 
-/** A new object for every sentence, and for every jump within one. */
-interface SentenceTiming {
-  durationMs: number;
+/** The sentence being spoken. A new object each time the position jumps. */
+export interface Cursor {
+  index: number;
+  /** Where in the sentence playback was when this cursor was created. */
+  positionMs: number;
+  /** Null until the sentence has been synthesized. */
+  durationMs: number | null;
 }
 
 interface TTSContextType {
-  ttsState: TTSState;
-  errorMessage: string | null;
-  downloadProgress: number;
-  downloadLanguage: string | null;
-  sentences: Sentence[];
-  activeSentenceIndex: number;
-  activeSentenceTiming: SentenceTiming | null;
-  progressFraction: number;
-  totalEstimatedMs: number;
-  totalChars: number;
-  downloadedModels: TTSModelEntry[];
-  activeModelEntry: TTSModelEntry | null;
-  initTTS: (rawText: string) => void;
-  play: () => Promise<void>;
-  pause: () => Promise<void>;
-  stop: () => void;
-  seekToFraction: (f: number) => Promise<void>;
+  status: TTSStatus;
+  script: Script;
+  cursor: Cursor | null;
+  /** Reading position (0–1), or null when nothing has been played yet. */
+  position: number | null;
+  /** Estimated length of the whole document at 1× speed; 0 until known. */
+  totalMs: number;
+  voice: TTSModelEntry | null;
+  downloadedVoices: TTSModelEntry[];
+  /**
+   * Identity is stable, so it is safe as an effect dependency. That matters: an
+   * effect re-running it on every render would restart the model download.
+   */
+  openDocument: (text: string) => void;
+  closeDocument: () => void;
+  /** Resumes, or starts from `startFraction` if nothing has been played yet. */
+  play: (startFraction: number) => void;
+  pause: () => void;
+  seekToFraction: (fraction: number) => void;
   seekToSentence: (index: number) => void;
-  jumpSeconds: (delta: number) => void;
-  setSpeed: (speed: number) => Promise<void>;
-  setVoice: (entry: TTSModelEntry) => void;
+  jumpSeconds: (seconds: number) => void;
+  setVoice: (voice: TTSModelEntry) => void;
   cancelDownload: () => void;
+  dismissError: () => void;
 }
 
 const TTSContext = createContext<TTSContextType>(null!);
 
 export function TTSProvider({ children }: { children: React.ReactNode }) {
-  const { autoSkip } = useReaderSettings();
+  const {
+    autoSkip,
+    player: { playbackSpeed },
+  } = useReaderSettings();
 
-  const [ttsState, setTtsState] = useState<TTSState>('idle');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [downloadLanguage, setDownloadLanguage] = useState<string | null>(null);
-  const [sentences, setSentences] = useState<Sentence[]>([]);
-  const [activeSentenceIndex, setActiveSentenceIndex] = useState(0);
-  const [activeSentenceTiming, setActiveSentenceTiming] = useState<SentenceTiming | null>(null);
-  const [progressFraction, setProgressFraction] = useState(0);
-  const [totalEstimatedMs, setTotalEstimatedMs] = useState(0);
-  const [totalChars, setTotalChars] = useState(0);
-  const [downloadedModels, setDownloadedModels] = useState<TTSModelEntry[]>([]);
-  const [activeModelEntry, setActiveModelEntry] = useState<TTSModelEntry | null>(null);
+  const [status, setStatus] = useState<TTSStatus>({ kind: 'idle' });
+  const [script, setScript] = useState(EMPTY_SCRIPT);
+  const [cursor, setCursor] = useState<Cursor | null>(null);
+  const [msPerChar, setMsPerChar] = useState(0);
+  const [voice, setActiveVoice] = useState<TTSModelEntry | null>(null);
+  const [downloadedVoices, setDownloadedVoices] = useState<TTSModelEntry[]>([]);
 
-  const rawTextRef = useRef<string>('');
-  const overrideEntryRef = useRef<TTSModelEntry | null>(null);
   const queueRef = useRef<SpeechQueue | null>(null);
+  const voiceReadyRef = useRef(false);
+  /** Bumped whenever a pending openDocument becomes irrelevant. */
+  const sessionRef = useRef(0);
+  const preferredVoiceRef = useRef<TTSModelEntry | null>(null);
+  /** Updated ~10×/s, so deliberately not state. */
+  const positionMsRef = useRef(0);
   const durationsRef = useRef(new Map<number, number>());
-  const sentencesRef = useRef<Sentence[]>([]);
-  const totalCharsRef = useRef(1);
-  const msPerCharRef = useRef(0);
-  const modelReadyRef = useRef(false);
 
-  // Position within CURRENT audio segment (ms), updated by AudioProgress events.
-  // NOT state -- no re-renders.
-  const positionWithinFileRef = useRef(0);
+  // Settings changes apply from the next document, not mid-sentence.
+  const autoSkipRef = useRef(autoSkip);
+  autoSkipRef.current = autoSkip;
 
-  const progressSubRef = useRef<EmitterSubscription | null>(null);
-
-  const refreshDownloadedModels = useCallback(async () => {
-    setDownloadedModels(await listDownloadedModels());
+  const refreshDownloadedVoices = useCallback(() => {
+    listDownloadedModels()
+      .then(setDownloadedVoices)
+      .catch(e => console.warn('Listing voices failed:', e));
   }, []);
 
   useEffect(() => {
-    refreshDownloadedModels();
-    AsyncStorage.getItem(StorageKeys.LAST_VOICE).then(key => {
-      if (!key) return;
-      const entry = ALL_MODELS.find(m => modelKey(m) === key);
-      if (entry) overrideEntryRef.current = entry;
-    });
-  }, [refreshDownloadedModels]);
+    refreshDownloadedVoices();
+    AsyncStorage.getItem(StorageKeys.LAST_VOICE)
+      .then(key => {
+        preferredVoiceRef.current ??=
+          ALL_MODELS.find(model => modelKey(model) === key) ?? null;
+      })
+      .catch(e => console.warn('Loading the last voice failed:', e));
 
-  // Subscribe to AudioProgress -- ONLY update positionWithinFileRef (no setState = no re-renders)
-  useEffect(() => {
-    progressSubRef.current?.remove();
-    progressSubRef.current = onAudioProgress((posMs) => {
-      positionWithinFileRef.current = posMs;
+    const subscription = onAudioProgress(positionMs => {
+      positionMsRef.current = positionMs;
     });
-    return () => {
-      progressSubRef.current?.remove();
-      progressSubRef.current = null;
-    };
-  }, []);
+    return () => subscription.remove();
+  }, [refreshDownloadedVoices]);
+
+  useEffect(() => {
+    SimpleAudio.setRate(playbackSpeed).catch(e =>
+      console.warn('Setting playback speed failed:', e),
+    );
+  }, [playbackSpeed]);
 
   const stopSpeaking = useCallback(() => {
     queueRef.current?.dispose();
     queueRef.current = null;
-    positionWithinFileRef.current = 0;
   }, []);
 
-  const handleSentenceStart = useCallback((index: number, durationMs: number, positionMs: number) => {
-    const { charStart, ttsText } = sentencesRef.current[index];
-    durationsRef.current.set(index, durationMs);
-    positionWithinFileRef.current = positionMs;
-    setActiveSentenceTiming({ durationMs });
-    setActiveSentenceIndex(index);
-    setProgressFraction(charStart / totalCharsRef.current);
-
-    // The first sentence sets the pace, so the total doesn't jump around
-    if (msPerCharRef.current === 0) {
-      msPerCharRef.current = durationMs / ttsText.length;
-      const ttsLength = sentencesRef.current.reduce((sum, s) => sum + s.ttsText.length, 0);
-      setTotalEstimatedMs(Math.round(msPerCharRef.current * ttsLength));
-    }
-
-    setTtsState('playing');
-  }, []);
-
-  const initTTS = useCallback(async (rawText: string) => {
-    if (!rawText.trim()) return;
-
-    rawTextRef.current = rawText;
+  const reset = useCallback(() => {
+    sessionRef.current++;
+    voiceReadyRef.current = false;
     stopSpeaking();
-    modelReadyRef.current = false;
-    setErrorMessage(null);
-
     durationsRef.current.clear();
-    msPerCharRef.current = 0;
-    setTotalEstimatedMs(0);
-    setActiveSentenceIndex(0);
-    setActiveSentenceTiming(null);
-    setProgressFraction(0);
-
-    const detectedLang = detectLanguage(rawText);
-    const entry = overrideEntryRef.current ?? findModel(detectedLang);
-    setActiveModelEntry(entry);
-
-    const segs = segmentText(rawText, autoSkip);
-    setSentences(segs);
-    sentencesRef.current = segs;
-    const chars = rawText.length || 1;
-    totalCharsRef.current = chars;
-    setTotalChars(chars);
-
-    if (segs.length === 0) { setTtsState('idle'); return; }
-
-    try {
-      setTtsState('loading');
-      await ensureModel(entry, (f) => {
-        setTtsState('downloading');
-        setDownloadLanguage(entry.voiceLabel);
-        setDownloadProgress(f);
-      });
-      await refreshDownloadedModels();
-    } catch (err: any) {
-      const msg = err?.message?.includes('cancelled')
-        ? 'Download cancelled'
-        : `Voice download failed: ${err?.message ?? 'unknown error'}`;
-      console.warn('TTS model init failed:', err);
-      setErrorMessage(msg);
-      setTtsState('error');
-      return;
-    }
-
-    setDownloadLanguage(null);
-    modelReadyRef.current = true;
-    setTtsState('ready');
-  }, [autoSkip, stopSpeaking, refreshDownloadedModels]);
-
-  const speakFrom = useCallback((index: number) => {
-    stopSpeaking();
-    queueRef.current = new SpeechQueue(sentencesRef.current, index, {
-      onSentenceStart: handleSentenceStart,
-      onFinished: () => {
-        stopSpeaking();
-        setActiveSentenceIndex(0);
-        setTtsState('ready');
-      },
-      onError: (err) => {
-        console.warn('Speech failed:', err);
-        stopSpeaking();
-        setErrorMessage(`Playback failed: ${err.message}`);
-        setTtsState('error');
-      },
-    });
-  }, [stopSpeaking, handleSentenceStart]);
-
-  const play = useCallback(async () => {
-    if (ttsState === 'downloading' || ttsState === 'loading') return;
-
-    // Retry init on error or idle (e.g. after failed Melo init)
-    if ((ttsState === 'idle' || ttsState === 'error') && rawTextRef.current) {
-      initTTS(rawTextRef.current);
-      return;
-    }
-
-    if (ttsState === 'ready' || !queueRef.current) {
-      speakFrom(activeSentenceIndex);
-      return;
-    }
-
-    setTtsState('playing');
-    queueRef.current.resume();
-  }, [ttsState, activeSentenceIndex, speakFrom, initTTS]);
-
-  const pause = useCallback(async () => {
-    queueRef.current?.pause();
-    setTtsState('paused');
-  }, []);
-
-  const stop = useCallback(() => {
-    stopSpeaking();
-    setTtsState(modelReadyRef.current ? 'ready' : 'idle');
-    setActiveSentenceIndex(0);
-    setActiveSentenceTiming(null);
-    setProgressFraction(0);
+    setScript(EMPTY_SCRIPT);
+    setCursor(null);
+    setMsPerChar(0);
+    setStatus({ kind: 'idle' });
   }, [stopSpeaking]);
 
-  const seekToSentence = useCallback((index: number) => {
-    const sents = sentencesRef.current;
-    if (index < 0 || index >= sents.length) return;
+  const openDocument = useCallback(
+    async (text: string) => {
+      reset();
+      const session = sessionRef.current;
+      const isCurrent = () => session === sessionRef.current;
 
-    // Update UI immediately regardless of seek path.
-    setActiveSentenceIndex(index);
-    setProgressFraction(sents[index].charStart / totalCharsRef.current);
+      const sentences = segmentText(text, autoSkipRef.current);
+      const entry =
+        preferredVoiceRef.current ?? findModel(detectLanguage(text));
+      setScript({ text, sentences });
+      setActiveVoice(entry);
+      if (sentences.length === 0) return;
 
-    // Fast path: already synthesized — plays instantly.
-    if (queueRef.current?.seekTo(index)) return;
+      setStatus({ kind: 'loading' });
+      try {
+        await ensureModel(entry, fraction => {
+          if (!isCurrent()) return;
+          setStatus({
+            kind: 'downloading',
+            voiceLabel: entry.voiceLabel,
+            fraction,
+          });
+        });
+        refreshDownloadedVoices();
+        if (!isCurrent()) return;
+        voiceReadyRef.current = true;
+        setStatus({ kind: 'ready' });
+      } catch (e) {
+        if (!isCurrent()) return;
+        const reason = e instanceof Error ? e.message : 'unknown error';
+        setStatus({
+          kind: 'error',
+          message: `Voice download failed: ${reason}`,
+        });
+      }
+    },
+    [reset, refreshDownloadedVoices],
+  );
 
-    setTtsState('seeking');
-    speakFrom(index);
-  }, [speakFrom]);
+  const speakFrom = useCallback(
+    (index: number) => {
+      stopSpeaking();
+      positionMsRef.current = 0;
+      setCursor({ index, positionMs: 0, durationMs: null });
+      setStatus({ kind: 'buffering' });
 
-  const seekToFraction = useCallback(async (f: number) => {
-    seekToSentence(sentenceIndexAt({ text: rawTextRef.current, sentences: sentencesRef.current }, f));
-  }, [seekToSentence]);
+      queueRef.current = new SpeechQueue(script.sentences, index, {
+        onSentenceStart: (sentenceIndex, durationMs, positionMs) => {
+          durationsRef.current.set(sentenceIndex, durationMs);
+          positionMsRef.current = positionMs;
+          setCursor({ index: sentenceIndex, positionMs, durationMs });
+          setStatus({ kind: 'playing' });
+          // The first clip sets the pace for all estimates, so the displayed
+          // total doesn't wobble from sentence to sentence.
+          setMsPerChar(
+            known =>
+              known ||
+              durationMs / script.sentences[sentenceIndex].ttsText.length,
+          );
+        },
+        onFinished: () => {
+          stopSpeaking();
+          setCursor(null);
+          setStatus({ kind: 'finished' });
+        },
+        onError: error => {
+          console.warn('Speech failed:', error);
+          stopSpeaking();
+          setStatus({
+            kind: 'error',
+            message: `Playback failed: ${error.message}`,
+          });
+        },
+      });
+    },
+    [script, stopSpeaking],
+  );
 
-  const jumpSeconds = useCallback((delta: number) => {
-    if (!queueRef.current) return;
-    const sents = sentencesRef.current;
+  const seekToSentence = useCallback(
+    (index: number) => {
+      if (!voiceReadyRef.current) return;
+      if (!queueRef.current?.seekTo(index)) speakFrom(index);
+    },
+    [speakFrom],
+  );
+
+  const seekToFraction = useCallback(
+    (fraction: number) => seekToSentence(sentenceIndexAt(script, fraction)),
+    [script, seekToSentence],
+  );
+
+  const play = (startFraction: number) => {
+    switch (status.kind) {
+      case 'idle':
+      case 'error':
+        // The voice never loaded; try again.
+        if (script.text) openDocument(script.text);
+        break;
+      case 'paused':
+        // Status first: resuming after the last clip finishes immediately.
+        setStatus({ kind: 'playing' });
+        queueRef.current?.resume();
+        break;
+      case 'ready':
+      case 'finished':
+        speakFrom(
+          cursor?.index ??
+            sentenceIndexAt(script, startFraction < 1 ? startFraction : 0),
+        );
+        break;
+    }
+  };
+
+  const pause = () => {
+    queueRef.current?.pause();
+    setStatus({ kind: 'paused' });
+  };
+
+  const jumpSeconds = (seconds: number) => {
+    if (!cursor) return;
+    const { sentences } = script;
     const target = resolveJump(
-      sents.length,
-      i => durationsRef.current.get(i) ?? msPerCharRef.current * sents[i].ttsText.length,
-      { index: activeSentenceIndex, positionMs: positionWithinFileRef.current },
-      delta * 1000,
+      sentences.length,
+      i =>
+        durationsRef.current.get(i) ?? msPerChar * sentences[i].ttsText.length,
+      { index: cursor.index, positionMs: positionMsRef.current },
+      seconds * 1000,
     );
-    if (queueRef.current.seekTo(target.index, target.positionMs)) return;
-    setTtsState('seeking');
-    speakFrom(target.index);
-  }, [activeSentenceIndex, speakFrom]);
+    if (!queueRef.current?.seekTo(target.index, target.positionMs)) {
+      speakFrom(target.index);
+    }
+  };
 
-  const setSpeed = useCallback(async (speed: number) => {
-    await SimpleAudio.setRate(speed);
-  }, []);
+  const setVoice = (entry: TTSModelEntry) => {
+    preferredVoiceRef.current = entry;
+    AsyncStorage.setItem(StorageKeys.LAST_VOICE, modelKey(entry)).catch(e =>
+      console.warn('Saving the last voice failed:', e),
+    );
+    if (script.text) openDocument(script.text);
+  };
 
-  const setVoice = useCallback((entry: TTSModelEntry) => {
-    overrideEntryRef.current = entry;
-    AsyncStorage.setItem(StorageKeys.LAST_VOICE, modelKey(entry)).catch(() => {});
-    if (rawTextRef.current) initTTS(rawTextRef.current);
-  }, [initTTS]);
-
-  const cancelDownload = useCallback(() => {
+  const cancelDownload = () => {
+    sessionRef.current++;
     cancelActiveDownload();
-    setTtsState(modelReadyRef.current ? 'ready' : 'idle');
-    setDownloadLanguage(null);
-    setDownloadProgress(0);
-  }, []);
+    setStatus({ kind: 'idle' });
+  };
 
-  const initTTSRef = useRef(initTTS);
-  initTTSRef.current = initTTS;
+  const dismissError = () =>
+    setStatus({ kind: voiceReadyRef.current ? 'ready' : 'idle' });
+
+  const ttsLength = useMemo(
+    () => script.sentences.reduce((sum, s) => sum + s.ttsText.length, 0),
+    [script],
+  );
+
+  let position: number | null = null;
+  if (cursor) position = sentenceSpan(script, cursor.index).start;
+  else if (status.kind === 'finished') position = 1;
 
   return (
-    <TTSContext.Provider value={{
-      ttsState, errorMessage, downloadProgress, downloadLanguage,
-      sentences, activeSentenceIndex, activeSentenceTiming,
-      progressFraction, totalEstimatedMs, totalChars,
-      downloadedModels, activeModelEntry,
-      initTTS: (text) => initTTSRef.current(text),
-      play, pause, stop, seekToFraction, seekToSentence, jumpSeconds,
-      setSpeed, setVoice, cancelDownload,
-    }}>
+    <TTSContext.Provider
+      value={{
+        status,
+        script,
+        cursor,
+        position,
+        totalMs: Math.round(msPerChar * ttsLength),
+        voice,
+        downloadedVoices,
+        openDocument,
+        closeDocument: reset,
+        play,
+        pause,
+        seekToFraction,
+        seekToSentence,
+        jumpSeconds,
+        setVoice,
+        cancelDownload,
+        dismissError,
+      }}
+    >
       {children}
     </TTSContext.Provider>
   );

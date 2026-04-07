@@ -54,7 +54,7 @@ export function VoiceSheet({ visible, onClose }: Props) {
 
 function VoicePicker({ onDone }: { onDone: () => void }) {
   const { theme, styles } = useThemedStyles(makeStyles);
-  const { activeModelEntry: activeVoice, downloadedModels: downloadedVoices, setVoice } = useTTS();
+  const { voice: activeVoice, downloadedVoices, setVoice } = useTTS();
   const [search, setSearch] = useState('');
   const [language, setLanguage] = useState(
     activeVoice?.language ?? ALL_LANGUAGES,

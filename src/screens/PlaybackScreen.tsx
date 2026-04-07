@@ -26,6 +26,7 @@ import { useLibrary } from '../context/LibraryContext';
 import { writeText } from '../services/LibraryRepository';
 import { useReaderSettings } from '../context/ReaderSettingsContext';
 import { useTTS } from '../context/TTSContext';
+import { sentenceSpan } from '../services/tts/script';
 import { useLibraryImport } from '../hooks/useLibraryImport';
 import { loadDocumentText } from '../services/documentText';
 import {
@@ -64,11 +65,9 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const { files, addBookmark, updateProgress, markOpened, updateFile } = useLibrary();
   const { player } = useReaderSettings();
   const {
-    ttsState, errorMessage, downloadProgress, downloadLanguage,
-    sentences, activeSentenceIndex, activeSentenceTiming,
-    // activeSentenceTiming used for progress bar animation only
-    progressFraction, totalEstimatedMs, totalChars,
-    initTTS, play, pause, stop, seekToFraction, seekToSentence, jumpSeconds, setSpeed, cancelDownload,
+    status, script, cursor, position, totalMs,
+    openDocument, closeDocument, play, pause,
+    seekToFraction, seekToSentence, jumpSeconds, cancelDownload, dismissError,
   } = useTTS();
   const { importText } = useLibraryImport();
 
@@ -99,29 +98,18 @@ export function PlaybackScreen({ file, onBack }: Props) {
 
   const trackLayoutRef = useRef({ x: 0, width: 0 });
 
-  const isPlaying = ttsState === 'playing';
-  const isLoading = ttsState === 'loading' || ttsState === 'seeking';
-  const isDownloading = ttsState === 'downloading';
+  const isPlaying = status.kind === 'playing';
+  const isLoading = status.kind === 'loading' || status.kind === 'buffering';
+  const ttsActive = status.kind !== 'idle' && status.kind !== 'error' && script.sentences.length > 0;
 
   // Stop playback when navigating away
-  useEffect(() => {
-    return () => { stop(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => closeDocument, [closeDocument]);
 
-  // Sync TTS char-based progress fraction → local state + persist to library.
-  // Debounced to avoid hammering AsyncStorage on every sentence change.
-  const progressSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (progressFraction <= 0) return;
-    setProgress(progressFraction);
-    if (progressSaveTimerRef.current) clearTimeout(progressSaveTimerRef.current);
-    progressSaveTimerRef.current = setTimeout(() => {
-      updateProgress(file.id, progressFraction);
-    }, 1000);
-    return () => {
-      if (progressSaveTimerRef.current) clearTimeout(progressSaveTimerRef.current);
-    };
-  }, [progressFraction]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (position === null) return;
+    setProgress(position);
+    updateProgress(file.id, position);
+  }, [position, file.id, updateProgress]);
 
   // Scrub bar drag — drives progressAnim directly (no React state = no re-renders during drag).
   const scrubAwarePR = useRef(
@@ -168,46 +156,33 @@ export function PlaybackScreen({ file, onBack }: Props) {
 
   // Jump bar to sentence start, then animate linearly to sentence end over its duration.
   useEffect(() => {
-    if (!ttsActive || !activeSentenceTiming || totalChars === 0 || sentences.length === 0) return;
-    const si = activeSentenceIndex;
-    const startFrac = (sentences[si]?.charStart ?? 0) / totalChars;
-    const endFrac   = si + 1 < sentences.length
-      ? sentences[si + 1].charStart / totalChars
-      : (sentences[si]?.charEnd ?? totalChars) / totalChars;
+    if (!cursor?.durationMs) return;
+    const { start, end } = sentenceSpan(script, cursor.index);
     sentAnimRef.current?.stop();
-    progressAnim.setValue(startFrac);
+    progressAnim.setValue(start + (end - start) * (cursor.positionMs / cursor.durationMs));
     sentAnimRef.current = Animated.timing(progressAnim, {
-      toValue: endFrac,
-      duration: activeSentenceTiming.durationMs,
+      toValue: end,
+      duration: (cursor.durationMs - cursor.positionMs) / player.playbackSpeed,
       useNativeDriver: false,
       easing: Easing.linear,
     });
     sentAnimRef.current.start();
-  }, [activeSentenceIndex, activeSentenceTiming]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cursor, script, player.playbackSpeed, progressAnim]);
 
   // Pause / resume the animation in lock-step with playback state.
   useEffect(() => {
-    if (ttsState === 'paused' || ttsState === 'seeking') {
-      sentAnimRef.current?.stop();
-    } else if (ttsState === 'playing' && sentAnimRef.current) {
-      sentAnimRef.current.start();
-    }
-  }, [ttsState]);
+    if (status.kind === 'playing') sentAnimRef.current?.start();
+    else sentAnimRef.current?.stop();
+  }, [status.kind]);
 
-  // Total and elapsed display time (updates at most once per second — no jank).
-  const totalMs = totalEstimatedMs;
-  const [displayedMs, setDisplayedMs] = useState(0);
+  // Elapsed display time (updates at most once per second — no jank).
+  const [currentMs, setCurrentMs] = useState(0);
   useEffect(() => {
-    if (ttsState !== 'playing') return;
-    const timer = setInterval(() => {
-      const id = progressAnim.addListener(({ value }) => {
-        setDisplayedMs(value * totalMs);
-        progressAnim.removeListener(id);
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [ttsState, totalMs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const currentMs = displayedMs;
+    const id = progressAnim.addListener(({ value }) =>
+      setCurrentMs(Math.floor((value * totalMs) / 1000) * 1000),
+    );
+    return () => progressAnim.removeListener(id);
+  }, [progressAnim, totalMs]);
 
   const pageLabel = useMemo(() => {
     if (file.type === 'DOCX') {
@@ -289,25 +264,10 @@ export function PlaybackScreen({ file, onBack }: Props) {
     }
   }, []);
 
-  const handleTextExtracted = useCallback((text: string) => {
-    initTTS(text);
-  }, [initTTS]);
-
-  // Auto-seek to saved progress once per document open (not per stop/play cycle).
-  const didAutoSeekRef = useRef(false);
-
-  const handlePlayPause = useCallback(async () => {
-    if (isPlaying) {
-      await pause();
-    } else if (ttsState === 'ready' && !didAutoSeekRef.current && file.progress > 0) {
-      didAutoSeekRef.current = true;
-      seekToFraction(file.progress);
-    } else {
-      await play();
-    }
-  }, [isPlaying, play, pause, ttsState, seekToFraction, file.progress]);
-
-  useEffect(() => { setSpeed(player.playbackSpeed); }, [setSpeed, player.playbackSpeed]);
+  const handlePlayPause = () => {
+    if (isPlaying) pause();
+    else play(file.progress);
+  };
 
   const openEditor = async () => {
     setEditLoading(true);
@@ -321,8 +281,6 @@ export function PlaybackScreen({ file, onBack }: Props) {
       setEditLoading(false);
     }
   };
-
-  const ttsActive = ttsState !== 'idle' && ttsState !== 'error' && sentences.length > 0;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.darkBg }]}>
@@ -404,27 +362,27 @@ export function PlaybackScreen({ file, onBack }: Props) {
           refreshKey={viewerRefreshKey}
           onSearchResult={handleSearchResult}
           onViewerMessage={handleViewerMessage}
-          onTextExtracted={handleTextExtracted}
+          onTextExtracted={openDocument}
           ttsMode={ttsActive && !searchVisible}
-          ttsSentences={sentences}
-          ttsActiveSentenceIndex={activeSentenceIndex}
+          ttsSentences={script.sentences}
+          ttsActiveSentenceIndex={cursor?.index}
           onSentenceTap={seekToSentence}
           initialProgress={file.progress}
         />
       </View>
 
       {/* ── Download Overlay ── */}
-      {isDownloading && (
+      {status.kind === 'downloading' && (
         <View style={[styles.downloadOverlay, { backgroundColor: 'rgba(0,0,0,0.75)' }]}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text style={[styles.downloadText, { color: '#fff' }]}>
-            Downloading {downloadLanguage} voice model…
+            Downloading {status.voiceLabel} voice model…
           </Text>
           <View style={[styles.downloadBar, { backgroundColor: theme.colors.border }]}>
-            <View style={[styles.downloadFill, { width: `${downloadProgress * 100}%` as any, backgroundColor: theme.colors.primary }]} />
+            <View style={[styles.downloadFill, { width: `${status.fraction * 100}%` as any, backgroundColor: theme.colors.primary }]} />
           </View>
           <Text style={[styles.downloadPct, { color: theme.colors.textSecondary }]}>
-            {Math.round(downloadProgress * 100)}%
+            {Math.round(status.fraction * 100)}%
           </Text>
           <TouchableOpacity
             onPress={cancelDownload}
@@ -437,12 +395,12 @@ export function PlaybackScreen({ file, onBack }: Props) {
       )}
 
       {/* ── Error Overlay ── */}
-      {ttsState === 'error' && errorMessage && (
+      {status.kind === 'error' && (
         <View style={[styles.downloadOverlay, { backgroundColor: 'rgba(0,0,0,0.75)' }]}>
           <Text style={{ color: '#ff6b6b', fontSize: 28, marginBottom: 8 }}>!</Text>
-          <Text style={[styles.downloadText, { color: '#fff' }]}>{errorMessage}</Text>
+          <Text style={[styles.downloadText, { color: '#fff' }]}>{status.message}</Text>
           <TouchableOpacity
-            onPress={stop}
+            onPress={dismissError}
             style={{ marginTop: 16, paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}
             activeOpacity={0.7}
           >
