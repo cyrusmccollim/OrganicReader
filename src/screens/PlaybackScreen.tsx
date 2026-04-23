@@ -4,41 +4,32 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
   TextInput,
-  PanResponder,
-  Animated,
-  Easing,
-  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile, Bookmark, ViewerHandle } from '../types';
-import { DocumentViewer } from '../components/DocumentViewer';
+import { TxtViewer } from '../components/TxtViewer';
 import { AppearanceSheet } from './playback/AppearanceSheet';
 import { AutoSkipSheet } from './playback/AutoSkipSheet';
 import { BookmarksSheet } from './playback/BookmarksSheet';
 import { OptionsSheet } from './playback/OptionsSheet';
+import { PlayerPanel } from './playback/PlayerPanel';
 import { SpeedSheet } from './playback/SpeedSheet';
+import { DocumentStatus, SpeechStatusOverlay } from './playback/StatusViews';
 import { VoiceSheet } from './playback/VoiceSheet';
 import { TextEditModal } from '../components/TextEditModal';
 import { useLibrary } from '../context/LibraryContext';
 import { writeText } from '../services/LibraryRepository';
 import { useReaderSettings } from '../context/ReaderSettingsContext';
 import { useTTS } from '../context/TTSContext';
-import { sentenceSpan } from '../services/tts/script';
 import { useLibraryImport } from '../hooks/useLibraryImport';
-import { loadDocumentText } from '../services/documentText';
+import { useDocumentText } from '../hooks/useDocumentText';
 import {
   ArrowDown01Icon,
   Bookmark01Icon,
   TextFontIcon,
   More01Icon,
-  PlayIcon,
-  PauseIcon,
-  GoBackward10SecIcon,
-  GoForward10SecIcon,
-  VoiceIcon,
   Search01Icon,
   Cancel01Icon,
   ArrowUp01Icon,
@@ -49,35 +40,20 @@ interface Props {
   onBack: () => void;
 }
 
-function formatTime(ms: number) {
-  const totalSec = Math.floor(ms / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const sec = totalSec % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-  return `${m}:${String(sec).padStart(2, '0')}`;
-}
-
-
 export function PlaybackScreen({ file, onBack }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { files, addBookmark, updateProgress, markOpened, updateFile } = useLibrary();
   const { player } = useReaderSettings();
   const {
-    status, script, cursor, position, totalMs,
-    openDocument, closeDocument, play, pause,
-    seekToFraction, seekToSentence, jumpSeconds, cancelDownload, dismissError,
+    status, script, cursor, position,
+    openDocument, closeDocument, seekToFraction, seekToSentence,
   } = useTTS();
   const { importText } = useLibraryImport();
 
-  const [progress, setProgress] = useState(file.progress);
-
-  // Edit mode
+  const { document, setText } = useDocumentText(file);
   const [showEdit, setShowEdit] = useState(false);
-  const [editText, setEditText] = useState<string | null>(null);
-  const [editLoading, setEditLoading] = useState(false);
-  const [viewerRefreshKey, setViewerRefreshKey] = useState(0);
+  const [showControls, setShowControls] = useState(false);
 
   const liveFile = useMemo(
     () => files.find(f => f.id === file.id) ?? file,
@@ -85,57 +61,32 @@ export function PlaybackScreen({ file, onBack }: Props) {
   );
   const bookmarks: Bookmark[] = liveFile.bookmarks ?? [];
 
-  const [docPage, setDocPage] = useState(1);
-  const [docTotalPages, setDocTotalPages] = useState<number | null>(null);
-  const [docParagraph, setDocParagraph] = useState(1);
-  const [docTotalParagraphs, setDocTotalParagraphs] = useState<number | null>(null);
-
   const documentRef = useRef<ViewerHandle>(null);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState({ count: 0, current: 0 });
   const searchInputRef = useRef<TextInput>(null);
 
-  const trackLayoutRef = useRef({ x: 0, width: 0 });
-
-  const isPlaying = status.kind === 'playing';
-  const isLoading = status.kind === 'loading' || status.kind === 'buffering';
   const ttsActive = status.kind !== 'idle' && status.kind !== 'error' && script.sentences.length > 0;
+  const progress = position ?? liveFile.progress;
+  const controlsHidden = player.autoHidePlayer && status.kind === 'playing' && !showControls;
 
+  const text = document.kind === 'ready' ? document.text : '';
+  useEffect(() => {
+    if (text) openDocument(text);
+  }, [text, openDocument]);
   // Stop playback when navigating away
   useEffect(() => closeDocument, [closeDocument]);
 
   useEffect(() => {
-    if (position === null) return;
-    setProgress(position);
-    updateProgress(file.id, position);
+    if (position !== null) updateProgress(file.id, position);
   }, [position, file.id, updateProgress]);
 
-  // Scrub bar drag — drives progressAnim directly (no React state = no re-renders during drag).
-  const scrubAwarePR = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (evt) => {
-        sentAnimRef.current?.stop(); // pause smooth animation during manual drag
-        const p = Math.max(0, Math.min(1, (evt.nativeEvent.pageX - trackLayoutRef.current.x) / trackLayoutRef.current.width));
-        progressAnim.setValue(p);
-        setProgress(p);
-      },
-      onPanResponderMove: (evt) => {
-        const p = Math.max(0, Math.min(1, (evt.nativeEvent.pageX - trackLayoutRef.current.x) / trackLayoutRef.current.width));
-        progressAnim.setValue(p);
-        setProgress(p);
-      },
-      onPanResponderRelease: (evt) => {
-        const p = Math.max(0, Math.min(1, (evt.nativeEvent.pageX - trackLayoutRef.current.x) / trackLayoutRef.current.width));
-        progressAnim.setValue(p);
-        setProgress(p);
-        updateProgress(file.id, p);
-        seekToFraction(p);
-      },
-    })
-  ).current;
+  const goTo = (fraction: number) => {
+    // Saved too, seeking does nothing until a voice has loaded
+    updateProgress(file.id, fraction);
+    seekToFraction(fraction);
+  };
 
   useEffect(() => { markOpened(file.id); }, [file.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -149,75 +100,15 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const bookmarkFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (bookmarkFlashTimer.current) clearTimeout(bookmarkFlashTimer.current); }, []);
 
-  // Animated progress bar — driven per-sentence, animates smoothly over sentence duration.
-  // Lives outside React state so it never causes PlaybackScreen re-renders on its own.
-  const progressAnim = useRef(new Animated.Value(file.progress)).current;
-  const sentAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-
-  // Jump bar to sentence start, then animate linearly to sentence end over its duration.
-  useEffect(() => {
-    if (!cursor?.durationMs) return;
-    const { start, end } = sentenceSpan(script, cursor.index);
-    sentAnimRef.current?.stop();
-    progressAnim.setValue(start + (end - start) * (cursor.positionMs / cursor.durationMs));
-    sentAnimRef.current = Animated.timing(progressAnim, {
-      toValue: end,
-      duration: (cursor.durationMs - cursor.positionMs) / player.playbackSpeed,
-      useNativeDriver: false,
-      easing: Easing.linear,
-    });
-    sentAnimRef.current.start();
-  }, [cursor, script, player.playbackSpeed, progressAnim]);
-
-  // Pause / resume the animation in lock-step with playback state.
-  useEffect(() => {
-    if (status.kind === 'playing') sentAnimRef.current?.start();
-    else sentAnimRef.current?.stop();
-  }, [status.kind]);
-
-  // Elapsed display time (updates at most once per second — no jank).
-  const [currentMs, setCurrentMs] = useState(0);
-  useEffect(() => {
-    const id = progressAnim.addListener(({ value }) =>
-      setCurrentMs(Math.floor((value * totalMs) / 1000) * 1000),
-    );
-    return () => progressAnim.removeListener(id);
-  }, [progressAnim, totalMs]);
-
-  const pageLabel = useMemo(() => {
-    if (file.type === 'DOCX') {
-      if (docTotalParagraphs !== null) return `Paragraph ${docParagraph} of ${docTotalParagraphs}`;
-      return null;
-    }
-    if (file.type === 'EPUB') {
-      if (docTotalPages !== null) return `Chapter ${docPage} of ${docTotalPages}`;
-      return null;
-    }
-    if (docTotalPages !== null) return `Page ${docPage} of ${docTotalPages}`;
-    return null;
-  }, [file.type, docPage, docTotalPages, docParagraph, docTotalParagraphs]);
-
-  const handleBookmarkPress = useCallback(() => {
-    let label: string;
-    if (file.type === 'DOCX' && docTotalParagraphs !== null) {
-      label = `Para ${docParagraph} of ${docTotalParagraphs}`;
-    } else if (file.type === 'EPUB' && docTotalPages !== null) {
-      label = `Chapter ${docPage} of ${docTotalPages}`;
-    } else if (docTotalPages !== null) {
-      label = `Page ${docPage} of ${docTotalPages}`;
-    } else {
-      label = `${Math.round(progress * 100)}%`;
-    }
-    addBookmark(file.id, { label, progress });
+  const handleBookmarkPress = () => {
+    addBookmark(file.id, { label: `${Math.round(progress * 100)}%`, progress });
     setBookmarkFlash(true);
     if (bookmarkFlashTimer.current) clearTimeout(bookmarkFlashTimer.current);
     bookmarkFlashTimer.current = setTimeout(() => setBookmarkFlash(false), 1200);
-  }, [addBookmark, file.id, file.type, docPage, docTotalPages, docParagraph, docTotalParagraphs, progress]);
+  };
 
   const jumpToBookmark = (b: Bookmark) => {
-    setProgress(b.progress);
-    updateProgress(file.id, b.progress);
-    seekToFraction(b.progress);
+    goTo(b.progress);
     setShowBookmarks(false);
   };
 
@@ -249,38 +140,6 @@ export function PlaybackScreen({ file, onBack }: Props) {
   const handleSearchResult = useCallback((count: number, current: number) => {
     setSearchResults({ count, current });
   }, []);
-
-  const handleViewerMessage = useCallback((msg: Record<string, any>) => {
-    if (msg.type === 'ready') {
-      if (msg.pages) { setDocTotalPages(msg.pages); setDocPage(1); }
-      if (msg.totalChapters) { setDocTotalPages(msg.totalChapters); setDocPage(1); }
-      if (msg.totalParagraphs) { setDocTotalParagraphs(msg.totalParagraphs); setDocParagraph(1); }
-    } else if (msg.type === 'pageChanged') {
-      setDocPage(msg.page);
-      if (msg.totalPages) setDocTotalPages(msg.totalPages);
-    } else if (msg.type === 'paragraphChanged') {
-      setDocParagraph(msg.paragraph);
-      if (msg.totalParagraphs) setDocTotalParagraphs(msg.totalParagraphs);
-    }
-  }, []);
-
-  const handlePlayPause = () => {
-    if (isPlaying) pause();
-    else play(file.progress);
-  };
-
-  const openEditor = async () => {
-    setEditLoading(true);
-    try {
-      setEditText(await loadDocumentText(file));
-      setShowMore(false);
-      setShowEdit(true);
-    } catch (e) {
-      Alert.alert('Could Not Edit', e instanceof Error ? e.message : String(e));
-    } finally {
-      setEditLoading(false);
-    }
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.darkBg }]}>
@@ -356,125 +215,36 @@ export function PlaybackScreen({ file, onBack }: Props) {
 
       {/* ── Document ── */}
       <View style={styles.docContainer}>
-        <DocumentViewer
-          ref={documentRef}
-          file={liveFile}
-          refreshKey={viewerRefreshKey}
-          onSearchResult={handleSearchResult}
-          onViewerMessage={handleViewerMessage}
-          onTextExtracted={openDocument}
-          ttsMode={ttsActive && !searchVisible}
-          ttsSentences={script.sentences}
-          ttsActiveSentenceIndex={cursor?.index}
-          onSentenceTap={seekToSentence}
-          initialProgress={file.progress}
-        />
+        {document.kind === 'ready' ? (
+          <TxtViewer
+            ref={documentRef}
+            text={document.text}
+            onSearchResult={handleSearchResult}
+            ttsMode={ttsActive && !searchVisible}
+            sentences={script.sentences}
+            activeSentenceIndex={cursor?.index}
+            onSentenceTap={seekToSentence}
+            initialProgress={file.progress}
+          />
+        ) : (
+          <DocumentStatus document={document} />
+        )}
       </View>
 
-      {/* ── Download Overlay ── */}
-      {status.kind === 'downloading' && (
-        <View style={[styles.downloadOverlay, { backgroundColor: 'rgba(0,0,0,0.75)' }]}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={[styles.downloadText, { color: '#fff' }]}>
-            Downloading {status.voiceLabel} voice model…
-          </Text>
-          <View style={[styles.downloadBar, { backgroundColor: theme.colors.border }]}>
-            <View style={[styles.downloadFill, { width: `${status.fraction * 100}%` as any, backgroundColor: theme.colors.primary }]} />
-          </View>
-          <Text style={[styles.downloadPct, { color: theme.colors.textSecondary }]}>
-            {Math.round(status.fraction * 100)}%
-          </Text>
-          <TouchableOpacity
-            onPress={cancelDownload}
-            style={{ marginTop: 16, paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}
-            activeOpacity={0.7}
-          >
-            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '600' }}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      <SpeechStatusOverlay />
 
-      {/* ── Error Overlay ── */}
-      {status.kind === 'error' && (
-        <View style={[styles.downloadOverlay, { backgroundColor: 'rgba(0,0,0,0.75)' }]}>
-          <Text style={{ color: '#ff6b6b', fontSize: 28, marginBottom: 8 }}>!</Text>
-          <Text style={[styles.downloadText, { color: '#fff' }]}>{status.message}</Text>
-          <TouchableOpacity
-            onPress={dismissError}
-            style={{ marginTop: 16, paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}
-            activeOpacity={0.7}
-          >
-            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '600' }}>Dismiss</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* ── TTS Panel ── */}
-      {!player.autoHidePlayer && (
-        <View style={[styles.ttsPanel, { backgroundColor: theme.colors.darkBg, borderTopColor: theme.colors.border }]}>
-          {/* Scrubbable progress bar */}
-          <View style={styles.progressRow}>
-            <Text style={styles.timeText}>{formatTime(currentMs)}</Text>
-            <View
-              style={styles.progressTrackWrap}
-              onLayout={(e) => {
-                const { x, width } = e.nativeEvent.layout;
-                trackLayoutRef.current = { x, width };
-              }}
-              {...scrubAwarePR.panHandlers}
-            >
-              <View style={[styles.progressTrack, { backgroundColor: theme.colors.border }]}>
-                <Animated.View style={[styles.progressFill, {
-                  width: progressAnim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
-                  backgroundColor: theme.colors.primary,
-                }]} />
-              </View>
-              <Animated.View style={[styles.progressThumb, {
-                left: progressAnim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
-                backgroundColor: theme.colors.primary,
-              }]} />
-            </View>
-            <Text style={styles.timeText}>{formatTime(totalMs)}</Text>
-          </View>
-
-          {pageLabel && (
-            <Text style={styles.pageIndicator}>{pageLabel}</Text>
-          )}
-
-          <View style={styles.controlsRow}>
-            <TouchableOpacity style={styles.voiceAvatarBtn} onPress={() => setShowVoicePicker(true)} activeOpacity={0.8}>
-              <View style={[styles.voiceAvatar, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-                <VoiceIcon size={20} color={theme.colors.textSecondary} />
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.skipBtn}
-              onPress={() => jumpSeconds(-10)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <GoBackward10SecIcon size={36} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.playBtn, { backgroundColor: theme.colors.primary }]}
-              onPress={handlePlayPause} activeOpacity={0.85}>
-              {isLoading
-                ? <ActivityIndicator size="small" color={theme.colors.darkBg} />
-                : isPlaying
-                ? <PauseIcon size={28} color={theme.colors.darkBg} />
-                : <PlayIcon size={28} color={theme.colors.darkBg} />}
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.skipBtn}
-              onPress={() => jumpSeconds(10)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <GoForward10SecIcon size={36} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.speedBtn, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
-              onPress={() => setShowSpeed(true)}
-              activeOpacity={0.8}>
-              <Text style={[styles.speedText, { color: theme.colors.textPrimary }]}>
-                {player.playbackSpeed}x
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+      {controlsHidden ? (
+        <TouchableOpacity style={styles.showControls} onPress={() => setShowControls(true)}>
+          <Text style={styles.showControlsText}>Show controls</Text>
+        </TouchableOpacity>
+      ) : (
+        <PlayerPanel
+          savedProgress={liveFile.progress}
+          onSeek={goTo}
+          onPlay={() => setShowControls(false)}
+          onOpenVoices={() => setShowVoicePicker(true)}
+          onOpenSpeed={() => setShowSpeed(true)}
+        />
       )}
 
       <OptionsSheet
@@ -483,7 +253,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
         onSearch={openSearch}
         onBookmarks={() => { setShowMore(false); setShowBookmarks(true); }}
         onAutoSkip={() => { setShowMore(false); setShowAutoSkip(true); }}
-        onEdit={editLoading ? undefined : openEditor}
+        onEdit={document.kind === 'ready' ? () => { setShowMore(false); setShowEdit(true); } : undefined}
       />
       <AutoSkipSheet visible={showAutoSkip} onClose={() => setShowAutoSkip(false)} />
       <BookmarksSheet
@@ -502,7 +272,7 @@ export function PlaybackScreen({ file, onBack }: Props) {
         <TextEditModal
           heading="Edit"
           initialTitle={file.name}
-          initialContent={editText ?? ''}
+          initialContent={text}
           onSave={async (title, content) => {
             if (file.uri) {
               await writeText(file.uri, content);
@@ -510,12 +280,9 @@ export function PlaybackScreen({ file, onBack }: Props) {
             } else {
               await importText(title, content);
             }
-            setViewerRefreshKey(k => k + 1);
+            setText(content);
           }}
-          onClose={() => {
-            setShowEdit(false);
-            setEditText(null);
-          }}
+          onClose={() => setShowEdit(false)}
         />
       )}
     </View>
@@ -550,44 +317,8 @@ function makeStyles(theme: Theme) {
 
     docContainer: { flex: 1 },
 
-    downloadOverlay: {
-      position: 'absolute', left: 0, right: 0, bottom: 0, top: 0,
-      justifyContent: 'center', alignItems: 'center', gap: 16,
-      zIndex: 100,
-    },
-    downloadText: { fontSize: 15, fontWeight: '600' },
-    downloadBar: { width: 240, height: 6, borderRadius: 3, overflow: 'hidden' },
-    downloadFill: { height: 6, borderRadius: 3 },
-    downloadPct: { fontSize: 13, fontWeight: '700' },
-
-    ttsPanel: {
-      paddingTop: 10, paddingBottom: 32, paddingHorizontal: spacing.lg,
-      borderTopWidth: StyleSheet.hairlineWidth, gap: 4,
-    },
-    progressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    progressTrackWrap: { flex: 1, height: 24, justifyContent: 'center' },
-    progressTrack: { height: 4, borderRadius: 2, overflow: 'hidden' },
-    progressFill: { height: 4, borderRadius: 2 },
-    progressThumb: {
-      position: 'absolute',
-      width: 14, height: 14, borderRadius: 7,
-      marginLeft: -7, top: 5,
-    },
-    timeText: { fontSize: 12, fontWeight: '600', color: theme.colors.textSecondary, minWidth: 44 },
-    pageIndicator: { textAlign: 'center', fontSize: 12, color: theme.colors.textSecondary, fontWeight: '700', marginBottom: 8 },
-    controlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    voiceAvatarBtn: { width: 52, height: 52, justifyContent: 'center', alignItems: 'center' },
-    voiceAvatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-    skipBtn: { width: 52, height: 52, justifyContent: 'center', alignItems: 'center' },
-    playBtn: {
-      width: 68, height: 68, borderRadius: 34,
-      justifyContent: 'center', alignItems: 'center',
-      shadowColor: theme.colors.primary,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.4, shadowRadius: 10, elevation: 8,
-    },
-    speedBtn: { width: 52, height: 48, borderRadius: 24, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
-    speedText: { fontSize: 13, fontWeight: '800' },
+    showControls: { padding: spacing.lg, alignItems: 'center' },
+    showControlsText: { fontSize: 13, fontWeight: '600', color: theme.colors.textSecondary },
   });
 }
 

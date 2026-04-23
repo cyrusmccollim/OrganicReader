@@ -10,13 +10,11 @@ import { Sentence } from '../services/tts/TextSegmenter';
 interface Props {
   text: string;
   onSearchResult?: (count: number, current: number) => void;
-  onViewerMessage?: (msg: Record<string, any>) => void;
   ttsMode?: boolean;
   sentences?: Sentence[];
   activeSentenceIndex?: number;
   onSentenceTap?: (index: number) => void;
   initialProgress?: number;
-  onScrollProgress?: (fraction: number) => void;
 }
 
 function escapeRegex(s: string) {
@@ -27,9 +25,9 @@ type InlineNode = { kind: 'literal'; text: string } | { kind: 'sent'; si: number
 
 const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
   text: content,
-  onSearchResult, onViewerMessage,
+  onSearchResult,
   ttsMode, sentences, activeSentenceIndex, onSentenceTap,
-  initialProgress, onScrollProgress,
+  initialProgress,
 }, ref) => {
   const { theme } = useTheme();
   const { appearance } = useReaderSettings();
@@ -51,9 +49,6 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
   const scrollViewHeightRef = useRef(0);
   const lineViewRefs = useRef<Map<number, View>>(new Map());
   const hasRestoredRef = useRef(false);
-  const scrollDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => { onViewerMessage?.({ type: 'ready' }); }, [content]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-scroll: measure the active line's position and center it.
   useEffect(() => {
@@ -245,16 +240,6 @@ const TxtViewerInner = forwardRef<ViewerHandle, Props>(({
       style={[styles.scroll, { backgroundColor: palette.background }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
-      scrollEventThrottle={200}
-      onScroll={(e) => {
-        if (!onScrollProgress) return;
-        const y = e.nativeEvent.contentOffset.y;
-        const max = contentHeightRef.current - scrollViewHeightRef.current;
-        if (max <= 0) return;
-        const frac = Math.max(0, Math.min(1, y / max));
-        if (scrollDebounceRef.current) clearTimeout(scrollDebounceRef.current);
-        scrollDebounceRef.current = setTimeout(() => onScrollProgress(frac), 600);
-      }}
       onLayout={(e) => { scrollViewHeightRef.current = e.nativeEvent.layout.height; }}
       onContentSizeChange={(_, h) => {
         contentHeightRef.current = h;
