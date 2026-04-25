@@ -1,10 +1,3 @@
-export interface ViewerHandle {
-  search: (query: string) => void;
-  searchNext: () => void;
-  searchPrev: () => void;
-  clearSearch: () => void;
-}
-
 export type DocumentType = 'PDF' | 'DOCX' | 'TXT' | 'EPUB';
 
 export interface Bookmark {
