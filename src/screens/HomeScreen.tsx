@@ -4,35 +4,10 @@ import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
 import { useLibrary } from '../context/LibraryContext';
-import { useLibraryImport } from '../hooks/useLibraryImport';
+import { IMPORT_SOURCES, ImportSource } from '../config/importSources';
 import { formatLastOpened } from '../utils/formatDate';
 import { calculateReadingTime, calculateStreak } from '../utils/readingStats';
-import {
-  Folder01Icon,
-  KeyboardIcon,
-  Camera01Icon,
-  Image01Icon,
-  Link02Icon,
-  GridIcon,
-  FireIcon,
-  Clock01Icon,
-  BookOpen01Icon,
-} from 'hugeicons-react-native';
-
-interface ImportOption {
-  id: string;
-  label: string;
-  IconComponent: React.ComponentType<any>;
-}
-
-const importOptions: ImportOption[] = [
-  { id: 'files',  label: 'Files',  IconComponent: Folder01Icon },
-  { id: 'text',   label: 'Type',   IconComponent: KeyboardIcon },
-  { id: 'scan',   label: 'Scan',   IconComponent: Camera01Icon },
-  { id: 'photos', label: 'Photos', IconComponent: Image01Icon },
-  { id: 'link',   label: 'Link',   IconComponent: Link02Icon },
-  { id: 'more',   label: 'More',   IconComponent: GridIcon },
-];
+import { FireIcon, Clock01Icon, BookOpen01Icon } from 'hugeicons-react-native';
 
 const WEEK_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -44,15 +19,14 @@ function getGreeting() {
 }
 
 interface Props {
-  onOpenFile?: (file: LibraryFile) => void;
-  onSelectOption?: (id: string) => void;
+  onOpenFile: (file: LibraryFile) => void;
+  onImport: (source: ImportSource) => void;
 }
 
-export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
+export function HomeScreen({ onOpenFile, onImport }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { files } = useLibrary();
-  const { importDocument } = useLibraryImport();
 
   const weekActivity = useMemo(() => {
     const today = new Date();
@@ -76,17 +50,6 @@ export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
       return dateB - dateA;
     })[0];
   }, [files]);
-
-  const handleImport = async (id: string) => {
-    if (id === 'files') {
-      const file = await importDocument();
-      if (file && onOpenFile) {
-        onOpenFile(file);
-      }
-    } else {
-      onSelectOption?.(id);
-    }
-  };
 
   return (
     <ScrollView
@@ -153,7 +116,7 @@ export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
           <TouchableOpacity
             style={styles.continueCard}
             activeOpacity={0.85}
-            onPress={() => onOpenFile?.(continueReading)}
+            onPress={() => onOpenFile(continueReading)}
           >
             <View style={styles.continueThumbnail}>
               <Text style={styles.continueEmoji}>{continueReading.thumbnail}</Text>
@@ -192,17 +155,17 @@ export function HomeScreen({ onOpenFile, onSelectOption }: Props) {
       {/* Import */}
       <Text style={styles.sectionTitle}>Import</Text>
       <View style={styles.importGrid}>
-        {importOptions.map((opt) => (
+        {IMPORT_SOURCES.map(({ id, shortLabel, Icon }) => (
           <TouchableOpacity
-            key={opt.id}
+            key={id}
             style={styles.importBtn}
             activeOpacity={0.75}
-            onPress={() => handleImport(opt.id)}
+            onPress={() => onImport(id)}
           >
             <View style={[styles.importIconBg, { backgroundColor: theme.colors.darkerBg }]}>
-              <opt.IconComponent size={24} color={theme.colors.primary} />
+              <Icon size={24} color={theme.colors.primary} />
             </View>
-            <Text style={styles.importLabel}>{opt.label}</Text>
+            <Text style={styles.importLabel}>{shortLabel}</Text>
           </TouchableOpacity>
         ))}
       </View>

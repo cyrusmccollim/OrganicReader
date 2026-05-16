@@ -1,229 +1,199 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { StatusBar, StyleSheet, View, Alert, BackHandler } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, BackHandler, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { HomeScreen } from './src/screens/HomeScreen';
-import { LibraryScreen } from './src/screens/LibraryScreen';
-import SettingsScreen from './src/screens/SettingsScreen';
-import PlaybackScreen from './src/screens/PlaybackScreen';
-import DeletedFilesScreen from './src/screens/DeletedFilesScreen';
-import { ScanScreen } from './src/screens/ScanScreen';
-import { NavigationBar } from './src/components/NavigationBar';
-import { TextEditModal } from './src/components/TextEditModal';
 import { LinkImportModal } from './src/components/LinkImportModal';
-import { ThemeProvider, useTheme } from './src/ThemeContext';
+import { NavigationBar, Tab } from './src/components/NavigationBar';
+import { TextEditModal } from './src/components/TextEditModal';
+import type { ImportSource } from './src/config/importSources';
 import { LibraryProvider } from './src/context/LibraryContext';
 import { ReaderSettingsProvider } from './src/context/ReaderSettingsContext';
 import { TTSProvider } from './src/context/TTSContext';
 import { useLibraryImport } from './src/hooks/useLibraryImport';
+import { DeletedFilesScreen } from './src/screens/DeletedFilesScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
+import { PlaybackScreen } from './src/screens/PlaybackScreen';
+import { ScanScreen } from './src/screens/ScanScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { pickPhotoText } from './src/services/ocr';
-import { LibraryFile } from './src/types';
+import { ThemeProvider, useTheme } from './src/ThemeContext';
+import type { LibraryFile } from './src/types';
 
-// Suppress console error for known Hugeicons library issue with props spreading into JSX
-const originalError = console.error;
-console.error = (...args: any[]) => {
-  if (
-    typeof args[0] === 'string' &&
-    args[0].includes('A props object containing a "key" prop is being spread into JSX')
-  ) {
-    return;
-  }
-  originalError(...args);
+type Route =
+  | { name: Tab | 'deletedFiles' | 'scan' }
+  | { name: 'playback'; file: LibraryFile };
+
+/** Where "back" leads. Screens not listed are tabs, which show the navigation bar. */
+const PARENT_TAB: Partial<Record<Route['name'], Tab>> = {
+  playback: 'library',
+  deletedFiles: 'settings',
+  scan: 'home',
 };
 
-type Screen =
-  | 'home'
-  | 'library'
-  | 'profile'
-  | 'add'
-  | 'playback'
-  | 'deletedFiles'
-  | 'scan';
+/** The import currently covering the screen. */
+type Import =
+  | { kind: 'link' }
+  | { kind: 'text'; heading: string; title: string; content: string };
 
 function AppContent() {
   const { theme } = useTheme();
   const { importDocument, importText } = useLibraryImport();
-  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
-  const [playbackFile, setPlaybackFile] = useState<LibraryFile | null>(null);
+  const [route, setRoute] = useState<Route>({ name: 'home' });
+  const [activeImport, setActiveImport] = useState<Import | null>(null);
+  const scanCount = useRef(0);
 
-  // Import modal states
-  const [showTextImport, setShowTextImport] = useState(false);
-  const [showLinkImport, setShowLinkImport] = useState(false);
+  const parentTab = PARENT_TAB[route.name];
+  const goBack = () => setRoute({ name: parentTab ?? 'home' });
 
-  // Scan/Photo edit modal state
-  const [showOcrEdit, setShowOcrEdit] = useState(false);
-  const [ocrEditTitle, setOcrEditTitle] = useState('');
-  const [ocrEditContent, setOcrEditContent] = useState('');
-  const ocrImportCount = useRef(0);
+  useEffect(() => {
+    if (!parentTab) return;
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        setRoute({ name: parentTab });
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [parentTab]);
 
-  const openFile = (file: LibraryFile) => {
-    setPlaybackFile(file);
-    setCurrentScreen('playback');
-  };
+  const openFile = (file: LibraryFile) => setRoute({ name: 'playback', file });
 
-  const handleImportOption = async (id: string) => {
-    switch (id) {
-      case 'text':
-        setShowTextImport(true);
+  /** Recognized text is often imperfect, so it is reviewed before being saved. */
+  const reviewText = (label: string, content: string) =>
+    setActiveImport({
+      kind: 'text',
+      heading: 'Edit',
+      title: `${label} ${++scanCount.current}`,
+      content,
+    });
+
+  const importFrom = async (source: ImportSource) => {
+    switch (source) {
+      case 'files': {
+        const file = await importDocument();
+        if (file) openFile(file);
         break;
-      case 'link':
-        setShowLinkImport(true);
-        break;
-      case 'photos':
-        try {
-          const text = await pickPhotoText();
-          if (text) {
-            // Show edit modal before adding to library
-            setOcrEditContent(text);
-            setOcrEditTitle(`Photo Import ${ocrImportCount.current + 1}`);
-            setShowOcrEdit(true);
-          } else if (text === '') {
-            Alert.alert('No Text Found', 'Could not detect any text in the selected photo.');
-          }
-        } catch (e) {
-          const message = e instanceof Error ? e.message : 'Failed to import from photos';
-          Alert.alert('Import Error', message);
+      }
+      case 'photos': {
+        const text = await pickPhotoText();
+        if (text) reviewText('Photo Import', text);
+        else if (text === '') {
+          Alert.alert(
+            'No Text Found',
+            'Could not detect any text in the selected photo.',
+          );
         }
         break;
+      }
+      case 'text':
+        setActiveImport({
+          kind: 'text',
+          heading: 'New Text',
+          title: '',
+          content: '',
+        });
+        break;
+      case 'link':
+        setActiveImport({ kind: 'link' });
+        break;
       case 'scan':
-        setCurrentScreen('scan');
+        setRoute({ name: 'scan' });
         break;
     }
   };
 
-  const saveImport = async (title: string, content: string) => {
+  const handleImport = (source: ImportSource) => {
+    importFrom(source).catch(e =>
+      Alert.alert('Import Error', e instanceof Error ? e.message : String(e)),
+    );
+  };
+
+  const saveImport = async (title: string, content: string) =>
     openFile(await importText(title, content));
-  };
-
-  const saveOcrImport = async (title: string, content: string) => {
-    await saveImport(title, content);
-    ocrImportCount.current += 1;
-  };
-
-  // Hardware back button navigation
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      switch (currentScreen) {
-        case 'playback':     setCurrentScreen('library'); return true;
-        case 'deletedFiles': setCurrentScreen('profile'); return true;
-        case 'scan':         setCurrentScreen('home');    return true;
-        default:             return false;
-      }
-    });
-    return () => sub.remove();
-  }, [currentScreen]);
-
-  const showNavBar =
-    currentScreen !== 'playback' &&
-    currentScreen !== 'deletedFiles' &&
-    currentScreen !== 'scan';
 
   const renderScreen = () => {
-    switch (currentScreen) {
+    switch (route.name) {
       case 'home':
-        return <HomeScreen onOpenFile={openFile} onSelectOption={handleImportOption} />;
+        return <HomeScreen onOpenFile={openFile} onImport={handleImport} />;
       case 'library':
         return <LibraryScreen onOpenFile={openFile} />;
-      case 'profile':
+      case 'settings':
         return (
-          <SettingsScreen onShowDeletedFiles={() => setCurrentScreen('deletedFiles')} />
+          <SettingsScreen
+            onShowDeletedFiles={() => setRoute({ name: 'deletedFiles' })}
+          />
+        );
+      case 'deletedFiles':
+        return <DeletedFilesScreen onBack={goBack} />;
+      case 'scan':
+        return (
+          <ScanScreen
+            onClose={goBack}
+            onTextCaptured={text => reviewText('Scan', text)}
+          />
         );
       case 'playback':
         return (
           <PlaybackScreen
-            file={playbackFile!}
-            onBack={() => setCurrentScreen('library')}
+            key={route.file.id}
+            file={route.file}
+            onBack={goBack}
           />
         );
-      case 'deletedFiles':
-        return <DeletedFilesScreen onBack={() => setCurrentScreen('profile')} />;
-      case 'scan':
-        return (
-          <ScanScreen
-            onClose={() => setCurrentScreen('home')}
-            onTextCaptured={async (text) => {
-              // Show edit modal before adding to library
-              setOcrEditContent(text);
-              setOcrEditTitle(`Scan ${ocrImportCount.current + 1}`);
-              setShowOcrEdit(true);
-            }}
-          />
-        );
-      case 'add':
-      default:
-        return <HomeScreen onOpenFile={openFile} />;
     }
   };
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: theme.colors.darkBg }]}
-        edges={['top', 'left', 'right', 'bottom']}
-      >
-        <StatusBar
-          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={theme.colors.darkBg}
+    <SafeAreaView
+      style={[styles.fill, { backgroundColor: theme.colors.darkBg }]}
+    >
+      <StatusBar
+        barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={theme.colors.darkBg}
+      />
+      <View style={styles.fill}>{renderScreen()}</View>
+      {!parentTab && (
+        <NavigationBar
+          current={route.name}
+          onNavigate={name => setRoute({ name })}
+          onImport={handleImport}
         />
-        <View style={styles.screenContainer}>
-          {renderScreen()}
-        </View>
-        {showNavBar && (
-          <NavigationBar
-            currentScreen={currentScreen as 'home' | 'library' | 'profile'}
-            onNavigate={setCurrentScreen}
-            onOpenFile={openFile}
-            onPickFiles={importDocument}
-            onImportOption={handleImportOption}
-          />
-        )}
+      )}
 
-        {/* Import Modals */}
-        {showTextImport && (
-          <TextEditModal
-            heading="New Text"
-            initialTitle=""
-            initialContent=""
-            onSave={saveImport}
-            onClose={() => setShowTextImport(false)}
-          />
-        )}
-        {showLinkImport && (
-          <LinkImportModal
-            onSave={saveImport}
-            onClose={() => setShowLinkImport(false)}
-          />
-        )}
-        {showOcrEdit && (
-          <TextEditModal
-            heading="Edit"
-            initialTitle={ocrEditTitle}
-            initialContent={ocrEditContent}
-            onSave={saveOcrImport}
-            onClose={() => setShowOcrEdit(false)}
-          />
-        )}
-      </SafeAreaView>
+      {activeImport?.kind === 'text' && (
+        <TextEditModal
+          heading={activeImport.heading}
+          initialTitle={activeImport.title}
+          initialContent={activeImport.content}
+          onSave={saveImport}
+          onClose={() => setActiveImport(null)}
+        />
+      )}
+      {activeImport?.kind === 'link' && (
+        <LinkImportModal
+          onSave={saveImport}
+          onClose={() => setActiveImport(null)}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <LibraryProvider>
+          <ReaderSettingsProvider>
+            <TTSProvider>
+              <AppContent />
+            </TTSProvider>
+          </ReaderSettingsProvider>
+        </LibraryProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
-export function App() {
-  return (
-    <ThemeProvider>
-      <LibraryProvider>
-        <ReaderSettingsProvider>
-          <TTSProvider>
-            <AppContent />
-          </TTSProvider>
-        </ReaderSettingsProvider>
-      </LibraryProvider>
-    </ThemeProvider>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  screenContainer: { flex: 1 },
-});
-
-export default App;
+const styles = StyleSheet.create({ fill: { flex: 1 } });
