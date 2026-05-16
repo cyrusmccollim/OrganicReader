@@ -1,46 +1,40 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
   FlatList,
+  StyleSheet,
+  Text,
   TouchableOpacity,
-  Modal,
-  Pressable,
+  View,
 } from 'react-native';
-import { useTheme } from '../ThemeContext';
-import { Theme } from '../theme';
-import { DeletedFile } from '../types';
+import { Delete01Icon, RotateLeft01Icon } from 'hugeicons-react-native';
+import { Dialog } from '../components/Dialog';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { useLibrary } from '../context/LibraryContext';
-import {
-  ArrowLeft01Icon,
-  Delete01Icon,
-  RotateLeft01Icon,
-} from 'hugeicons-react-native';
+import { Theme } from '../theme';
+import { useThemedStyles } from '../ThemeContext';
+import { DeletedFile } from '../types';
 
 interface Props {
   onBack: () => void;
 }
 
 export function DeletedFilesScreen({ onBack }: Props) {
-  const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { deletedFiles, restoreFile, permanentDeleteFile, emptyTrash } = useLibrary();
+  const { theme, styles } = useThemedStyles(makeStyles);
+  const { colors } = theme;
+  const { deletedFiles, restoreFile, permanentDeleteFile, emptyTrash } =
+    useLibrary();
+  const [confirmingEmpty, setConfirmingEmpty] = useState(false);
+  const count = deletedFiles.length;
 
-  const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
-
-  const handleEmptyTrash = async () => {
-    setShowEmptyConfirm(false);
-    await emptyTrash();
-  };
-
-  const renderItem = ({ item }: { item: DeletedFile }) => (
+  const renderFile = ({ item }: { item: DeletedFile }) => (
     <View style={styles.fileItem}>
       <View style={styles.fileThumbnail}>
         <Text style={styles.thumbnailEmoji}>{item.thumbnail}</Text>
       </View>
       <View style={styles.fileInfo}>
-        <Text style={styles.fileName} numberOfLines={1}>{item.name}</Text>
+        <Text style={styles.fileName} numberOfLines={1}>
+          {item.name}
+        </Text>
         <View style={styles.fileMeta}>
           <View style={styles.typeBadge}>
             <Text style={styles.typeText}>{item.type}</Text>
@@ -50,120 +44,99 @@ export function DeletedFilesScreen({ onBack }: Props) {
       </View>
       <View style={styles.actions}>
         <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: `${theme.colors.primary}18` }]}
+          accessibilityLabel={`Restore ${item.name}`}
+          style={[styles.actionBtn, styles.restore]}
           onPress={() => restoreFile(item)}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          hitSlop={6}
         >
-          <RotateLeft01Icon size={18} color={theme.colors.primary} />
+          <RotateLeft01Icon size={18} color={colors.primary} />
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: '#e0555518' }]}
+          accessibilityLabel={`Permanently delete ${item.name}`}
+          style={[styles.actionBtn, styles.delete]}
           onPress={() => permanentDeleteFile(item)}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          hitSlop={6}
         >
-          <Delete01Icon size={18} color="#e05555" />
+          <Delete01Icon size={18} color={colors.danger} />
         </TouchableOpacity>
       </View>
     </View>
   );
 
   return (
-    <>
-      <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={onBack}
-            style={styles.backBtn}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <ArrowLeft01Icon size={24} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Deleted Files</Text>
-          {deletedFiles.length > 0 ? (
-            <TouchableOpacity
-              onPress={() => setShowEmptyConfirm(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.emptyTrashBtn}>Empty</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.backBtn} />
-          )}
-        </View>
-
-        {deletedFiles.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Delete01Icon size={52} color={theme.colors.textSecondary} />
-            <Text style={styles.emptyTitle}>No Deleted Files</Text>
-            <Text style={styles.emptySubtext}>
-              Files you delete from your library will appear here for recovery.
-            </Text>
-          </View>
-        ) : (
-          <>
-            <Text style={styles.hintText}>
-              Deleted files are kept until you permanently remove them or empty the trash.
-            </Text>
-            <FlatList
-              data={deletedFiles}
-              keyExtractor={(f) => f.id}
-              renderItem={renderItem}
-              contentContainerStyle={styles.listContent}
-              ItemSeparatorComponent={() => (
-                <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
-              )}
-            />
-          </>
-        )}
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <ScreenHeader
+          title="Deleted Files"
+          onBack={onBack}
+          action={
+            count > 0 && (
+              <TouchableOpacity
+                onPress={() => setConfirmingEmpty(true)}
+                hitSlop={8}
+              >
+                <Text style={styles.emptyTrashBtn}>Empty</Text>
+              </TouchableOpacity>
+            )
+          }
+        />
       </View>
 
-      {/* Empty Trash Confirmation */}
-      <Modal visible={showEmptyConfirm} transparent animationType="fade" onRequestClose={() => setShowEmptyConfirm(false)}>
-        <Pressable style={styles.confirmOverlay} onPress={() => setShowEmptyConfirm(false)}>
-          <View style={[styles.confirmBox, { backgroundColor: theme.colors.surface }]}>
-            <View style={[styles.confirmIconWrap, { backgroundColor: '#e0555518' }]}>
-              <Delete01Icon size={28} color="#e05555" />
-            </View>
-            <Text style={[styles.confirmTitle, { color: theme.colors.textPrimary }]}>
-              Empty Trash?
-            </Text>
-            <Text style={[styles.confirmBody, { color: theme.colors.textSecondary }]}>
-              All {deletedFiles.length} file{deletedFiles.length !== 1 ? 's' : ''} will be permanently deleted and cannot be recovered.
-            </Text>
-            <View style={styles.confirmActions}>
-              <TouchableOpacity
-                style={[styles.confirmCancel, { backgroundColor: theme.colors.darkerBg }]}
-                onPress={() => setShowEmptyConfirm(false)}
-              >
-                <Text style={[styles.confirmCancelText, { color: theme.colors.textSecondary }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.confirmDelete} onPress={handleEmptyTrash}>
-                <Text style={styles.confirmDeleteText}>Empty Trash</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Pressable>
-      </Modal>
-    </>
+      {count === 0 ? (
+        <View style={styles.emptyState}>
+          <Delete01Icon size={52} color={colors.textSecondary} />
+          <Text style={styles.emptyTitle}>No Deleted Files</Text>
+          <Text style={styles.emptySubtext}>
+            Files you delete from your library will appear here for recovery.
+          </Text>
+        </View>
+      ) : (
+        <>
+          <Text style={styles.hintText}>
+            Deleted files are kept until you permanently remove them or empty
+            the trash.
+          </Text>
+          <FlatList
+            data={deletedFiles}
+            keyExtractor={file => file.id}
+            renderItem={renderFile}
+            contentContainerStyle={styles.listContent}
+            ItemSeparatorComponent={Divider}
+          />
+        </>
+      )}
+
+      <Dialog
+        visible={confirmingEmpty}
+        dangerIcon={Delete01Icon}
+        title="Empty Trash?"
+        message={`All ${count} file${
+          count === 1 ? '' : 's'
+        } will be permanently deleted and cannot be recovered.`}
+        confirmLabel="Empty Trash"
+        onConfirm={() => {
+          setConfirmingEmpty(false);
+          emptyTrash();
+        }}
+        onClose={() => setConfirmingEmpty(false)}
+      />
+    </View>
   );
+}
+
+function Divider() {
+  const { styles } = useThemedStyles(makeStyles);
+  return <View style={styles.divider} />;
 }
 
 function makeStyles(theme: Theme) {
   const { colors, spacing, borderRadius } = theme;
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.darkBg },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.md,
-    },
-    backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'flex-start' },
-    headerTitle: { fontSize: 18, fontWeight: '700', color: colors.primary },
-    emptyTrashBtn: { fontSize: 14, fontWeight: '600', color: '#e05555' },
+    header: { paddingHorizontal: spacing.lg },
+    restore: { backgroundColor: `${colors.primary}18` },
+    delete: { backgroundColor: `${colors.danger}18` },
+    emptyTrashBtn: { fontSize: 14, fontWeight: '600', color: colors.danger },
     hintText: {
       fontSize: 12,
       color: colors.textSecondary,
@@ -210,7 +183,11 @@ function makeStyles(theme: Theme) {
       justifyContent: 'center',
       alignItems: 'center',
     },
-    divider: { height: StyleSheet.hairlineWidth, marginLeft: 48 + spacing.md },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      marginLeft: 48 + spacing.md,
+      backgroundColor: colors.border,
+    },
     emptyState: {
       flex: 1,
       alignItems: 'center',
@@ -218,55 +195,16 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: spacing.xxl,
       gap: spacing.md,
     },
-    emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.textSecondary },
+    emptyTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.textSecondary,
+    },
     emptySubtext: {
       fontSize: 14,
       color: colors.textSecondary,
       textAlign: 'center',
       lineHeight: 21,
     },
-    // Confirmation modal
-    confirmOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.6)',
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: spacing.xl,
-    },
-    confirmBox: {
-      borderRadius: 20,
-      padding: spacing.xl,
-      width: '100%',
-      maxWidth: 340,
-    },
-    confirmIconWrap: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      justifyContent: 'center',
-      alignItems: 'center',
-      alignSelf: 'center',
-      marginBottom: spacing.lg,
-    },
-    confirmTitle: { fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: spacing.sm },
-    confirmBody: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: spacing.xl },
-    confirmActions: { flexDirection: 'row', gap: spacing.sm },
-    confirmCancel: {
-      flex: 1,
-      paddingVertical: 13,
-      borderRadius: borderRadius.md,
-      alignItems: 'center',
-    },
-    confirmCancelText: { fontSize: 15, fontWeight: '600' },
-    confirmDelete: {
-      flex: 1,
-      paddingVertical: 13,
-      borderRadius: borderRadius.md,
-      alignItems: 'center',
-      backgroundColor: '#e05555',
-    },
-    confirmDeleteText: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
   });
 }
-
-export default DeletedFilesScreen;

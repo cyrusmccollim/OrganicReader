@@ -1,10 +1,21 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
+import {
+  Camera,
+  useCameraDevice,
+  useCameraPermission,
+} from 'react-native-vision-camera';
 import { recognizeText } from '../services/ocr';
+import { useThemedStyles } from '../ThemeContext';
 import { pathToUri } from '../utils/fileUri';
-import { useTheme } from '../ThemeContext';
 import { Theme } from '../theme';
 import { Cancel01Icon, Camera01Icon, FlashIcon } from 'hugeicons-react-native';
 
@@ -14,122 +25,78 @@ interface Props {
 }
 
 export function ScanScreen({ onClose, onTextCaptured }: Props) {
-  const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { theme, styles } = useThemedStyles(makeStyles);
   const device = useCameraDevice('back');
   const { hasPermission, requestPermission } = useCameraPermission();
   const cameraRef = useRef<Camera>(null);
-  const [flash, setFlash] = useState<'off' | 'on'>('off');
+  const [flashOn, setFlashOn] = useState(false);
   const [processing, setProcessing] = useState(false);
 
-  const handleCapture = async () => {
+  const capture = async () => {
     if (!cameraRef.current) return;
-
     setProcessing(true);
     try {
       const photo = await cameraRef.current.takePhoto({
-        flash: flash,
+        flash: flashOn ? 'on' : 'off',
       });
-
       const text = await recognizeText(pathToUri(photo.path));
       if (text) {
         onTextCaptured(text);
       } else {
-        Alert.alert('No Text Found', 'Could not detect any text in the image. Try again with better lighting or focus.');
+        Alert.alert(
+          'No Text Found',
+          'Could not detect any text in the image. Try again with better lighting or focus.',
+        );
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'Failed to capture or process image';
+      const message =
+        e instanceof Error ? e.message : 'Failed to capture or process image';
       Alert.alert('Error', message);
     } finally {
       setProcessing(false);
     }
   };
 
-  const toggleFlash = () => {
-    setFlash(flash === 'off' ? 'on' : 'off');
-  };
-
-  // Request permission if not granted
   if (!hasPermission) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.darkBg }]}>
-        <SafeAreaView style={styles.content}>
-          <View style={styles.header}>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <Cancel01Icon size={24} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
-            <Text style={[styles.title, { color: theme.colors.textPrimary }]}>Scan Document</Text>
-            <View style={styles.closeBtn} />
-          </View>
-          <View style={styles.placeholder}>
-            <View style={[styles.cameraIconBg, { backgroundColor: theme.colors.surface }]}>
-              <Camera01Icon size={64} color={theme.colors.primary} />
-            </View>
-            <Text style={[styles.placeholderTitle, { color: theme.colors.textPrimary }]}>
-              Camera Permission Required
-            </Text>
-            <Text style={[styles.placeholderText, { color: theme.colors.textSecondary }]}>
-              Please grant camera access to scan documents.
-            </Text>
-            <TouchableOpacity
-              style={[styles.permissionBtn, { backgroundColor: theme.colors.primary }]}
-              onPress={requestPermission}
-            >
-              <Text style={[styles.permissionBtnText, { color: theme.colors.darkBg }]}>
-                Grant Permission
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
-      </View>
+      <CameraUnavailable
+        title="Camera Permission Required"
+        message="Please grant camera access to scan documents."
+        onClose={onClose}
+        onRequestPermission={requestPermission}
+      />
     );
   }
-
-  // No camera device found
   if (!device) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.darkBg }]}>
-        <SafeAreaView style={styles.content}>
-          <View style={styles.header}>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <Cancel01Icon size={24} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
-            <Text style={[styles.title, { color: theme.colors.textPrimary }]}>Scan Document</Text>
-            <View style={styles.closeBtn} />
-          </View>
-          <View style={styles.placeholder}>
-            <View style={[styles.cameraIconBg, { backgroundColor: theme.colors.surface }]}>
-              <Camera01Icon size={64} color={theme.colors.textSecondary} />
-            </View>
-            <Text style={[styles.placeholderTitle, { color: theme.colors.textPrimary }]}>
-              No Camera Found
-            </Text>
-            <Text style={[styles.placeholderText, { color: theme.colors.textSecondary }]}>
-              This device does not have a camera available.
-            </Text>
-          </View>
-        </SafeAreaView>
-      </View>
+      <CameraUnavailable
+        title="No Camera Found"
+        message="This device does not have a camera available."
+        onClose={onClose}
+      />
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.fill}>
       <Camera
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
         device={device}
-        isActive={true}
-        photo={true}
+        isActive
+        photo
       />
-      <SafeAreaView style={styles.overlay}>
+      <SafeAreaView style={styles.fill}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
             <Cancel01Icon size={24} color="#fff" />
           </TouchableOpacity>
-          <Text style={[styles.title, { color: '#fff' }]}>Scan Document</Text>
-          <TouchableOpacity style={styles.closeBtn} onPress={toggleFlash}>
-            <FlashIcon size={24} color={flash === 'on' ? '#FFD700' : '#fff'} />
+          <Text style={styles.title}>Scan Document</Text>
+          <TouchableOpacity
+            style={styles.closeBtn}
+            onPress={() => setFlashOn(!flashOn)}
+          >
+            <FlashIcon size={24} color={flashOn ? '#FFD700' : '#fff'} />
           </TouchableOpacity>
         </View>
 
@@ -140,13 +107,13 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
         <View style={styles.bottomBar}>
           <TouchableOpacity
             style={[styles.captureBtn, processing && styles.captureBtnDisabled]}
-            onPress={handleCapture}
+            onPress={capture}
             disabled={processing}
           >
             {processing ? (
               <ActivityIndicator size="large" color={theme.colors.primary} />
             ) : (
-              <View style={[styles.captureBtnInner, { borderColor: theme.colors.primary }]} />
+              <View style={styles.captureBtnInner} />
             )}
           </TouchableOpacity>
         </View>
@@ -155,17 +122,52 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
   );
 }
 
-function makeStyles(_theme: Theme) {
+function CameraUnavailable({
+  title,
+  message,
+  onClose,
+  onRequestPermission,
+}: {
+  title: string;
+  message: string;
+  onClose: () => void;
+  onRequestPermission?: () => void;
+}) {
+  const { theme, styles } = useThemedStyles(makeStyles);
+  return (
+    <SafeAreaView style={styles.unavailable}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          accessibilityLabel="Close"
+          style={styles.closeBtn}
+          onPress={onClose}
+        >
+          <Cancel01Icon size={24} color="#fff" />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.placeholder}>
+        <View style={styles.cameraIconBg}>
+          <Camera01Icon size={64} color={theme.colors.primary} />
+        </View>
+        <Text style={styles.placeholderTitle}>{title}</Text>
+        <Text style={styles.placeholderText}>{message}</Text>
+        {onRequestPermission && (
+          <TouchableOpacity
+            style={styles.permissionBtn}
+            onPress={onRequestPermission}
+          >
+            <Text style={styles.permissionBtnText}>Grant Permission</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function makeStyles({ colors }: Theme) {
   return StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    content: {
-      flex: 1,
-    },
-    overlay: {
-      flex: 1,
-    },
+    fill: { flex: 1 },
+    unavailable: { flex: 1, backgroundColor: colors.darkBg },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -183,6 +185,7 @@ function makeStyles(_theme: Theme) {
     },
     title: {
       fontSize: 17,
+      color: '#fff',
       fontWeight: '700',
     },
     placeholder: {
@@ -195,18 +198,21 @@ function makeStyles(_theme: Theme) {
       width: 120,
       height: 120,
       borderRadius: 60,
+      backgroundColor: colors.surface,
       justifyContent: 'center',
       alignItems: 'center',
       marginBottom: 24,
     },
     placeholderTitle: {
       fontSize: 20,
+      color: colors.textPrimary,
       fontWeight: '700',
       marginBottom: 16,
       textAlign: 'center',
     },
     placeholderText: {
       fontSize: 14,
+      color: colors.textSecondary,
       lineHeight: 20,
       textAlign: 'center',
       marginBottom: 16,
@@ -215,9 +221,11 @@ function makeStyles(_theme: Theme) {
       paddingHorizontal: 24,
       paddingVertical: 12,
       borderRadius: 8,
+      backgroundColor: colors.primary,
     },
     permissionBtnText: {
       fontSize: 16,
+      color: colors.darkBg,
       fontWeight: '600',
     },
     scanArea: {
@@ -253,6 +261,7 @@ function makeStyles(_theme: Theme) {
       height: 60,
       borderRadius: 30,
       borderWidth: 4,
+      borderColor: colors.primary,
       backgroundColor: '#fff',
     },
   });
