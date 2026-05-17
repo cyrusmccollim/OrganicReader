@@ -12,7 +12,7 @@ import { useLibraryImport } from './src/hooks/useLibraryImport';
 import { DeletedFilesScreen } from './src/screens/DeletedFilesScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
-import { PlaybackScreen } from './src/screens/PlaybackScreen';
+import { PlaybackScreen } from './src/screens/playback/PlaybackScreen';
 import { ScanScreen } from './src/screens/ScanScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { pickPhotoText } from './src/services/ocr';
@@ -139,6 +139,7 @@ function AppContent() {
             key={route.file.id}
             file={route.file}
             onBack={goBack}
+            onOpenFile={openFile}
           />
         );
     }

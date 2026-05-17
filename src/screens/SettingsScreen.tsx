@@ -1,27 +1,31 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Switch,
   ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { BottomSheet } from '../components/BottomSheet';
-import { useTheme } from '../ThemeContext';
-import { ACCENT_COLORS, Theme } from '../theme';
 import {
-  ArrowRight01Icon,
+  CheckmarkCircle01Icon,
   Clock01Icon,
-  Moon02Icon,
-  File02Icon,
-  Notification01Icon,
   Delete01Icon,
+  File02Icon,
+  InformationCircleIcon,
+  Moon02Icon,
+  Notification01Icon,
   Share01Icon,
   StarIcon,
-  InformationCircleIcon,
-  CheckmarkCircle01Icon,
 } from 'hugeicons-react-native';
+import { version } from '../../package.json';
+import { BottomSheet } from '../components/BottomSheet';
+import {
+  SettingsRow,
+  SettingsSection,
+  SwitchRow,
+} from '../components/SettingsList';
+import { ACCENT_COLORS, Theme } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
 
 const DAILY_GOALS = ['30 min', '1 hr', '1.5 hr', '2 hr', '3 hr', 'No limit'];
 
@@ -30,13 +34,14 @@ interface Props {
 }
 
 export function SettingsScreen({ onShowDeletedFiles }: Props) {
-  const { theme, isDark, accent, updateTheme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { theme, styles } = useThemedStyles(makeStyles);
+  const { isDark, accent, updateTheme } = useTheme();
 
+  // Placeholders: nothing reads or saves these yet.
   const [suggestions, setSuggestions] = useState(true);
   const [notifications, setNotifications] = useState(true);
   const [dailyGoal, setDailyGoal] = useState('1 hr');
-  const [showGoalPicker, setShowGoalPicker] = useState(false);
+  const [showGoals, setShowGoals] = useState(false);
 
   return (
     <>
@@ -49,58 +54,37 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
           <Text style={styles.headerTitle}>Settings</Text>
         </View>
 
-        {/* Reading */}
-        <Text style={styles.sectionTitle}>READING</Text>
-        <View style={styles.card}>
-          <TouchableOpacity style={styles.row} onPress={() => setShowGoalPicker(true)}>
-            <View style={styles.rowLeft}>
-              <Clock01Icon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>Daily Goal</Text>
-            </View>
-            <View style={styles.rowRight}>
-              <Text style={styles.rowValue}>{dailyGoal}</Text>
-              <ArrowRight01Icon size={16} color={theme.colors.textSecondary} />
-            </View>
-          </TouchableOpacity>
-          <View style={styles.sep} />
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Notification01Icon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>Notifications</Text>
-            </View>
-            <Switch
-              value={notifications}
-              onValueChange={setNotifications}
-              trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
-              thumbColor={isDark ? theme.colors.darkerBg : '#ffffff'}
-            />
-          </View>
-        </View>
+        <SettingsSection title="Reading">
+          <SettingsRow
+            icon={Clock01Icon}
+            label="Daily Goal"
+            value={dailyGoal}
+            onPress={() => setShowGoals(true)}
+            chevron
+          />
+          <SwitchRow
+            icon={Notification01Icon}
+            label="Notifications"
+            value={notifications}
+            onChange={setNotifications}
+          />
+        </SettingsSection>
 
-        {/* Appearance */}
-        <Text style={styles.sectionTitle}>APPEARANCE</Text>
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Moon02Icon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>Dark Mode</Text>
-            </View>
-            <Switch
-              value={isDark}
-              onValueChange={(v) => updateTheme({ isDark: v })}
-              trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
-              thumbColor={isDark ? theme.colors.darkerBg : '#ffffff'}
-            />
-          </View>
-          <View style={styles.sep} />
+        <SettingsSection title="Appearance">
+          <SwitchRow
+            icon={Moon02Icon}
+            label="Dark Mode"
+            value={isDark}
+            onChange={value => updateTheme({ isDark: value })}
+          />
           <View style={styles.accentSection}>
-            <Text style={styles.rowLabel}>Accent Color</Text>
+            <Text style={styles.accentLabel}>Accent Color</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.swatchRow}
             >
-              {ACCENT_COLORS.map((color) => (
+              {ACCENT_COLORS.map(color => (
                 <TouchableOpacity
                   key={color.id}
                   style={[
@@ -115,83 +99,58 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
               ))}
             </ScrollView>
           </View>
-        </View>
+        </SettingsSection>
 
-        {/* Content */}
-        <Text style={styles.sectionTitle}>CONTENT</Text>
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <File02Icon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>File Suggestions</Text>
-            </View>
-            <Switch
-              value={suggestions}
-              onValueChange={setSuggestions}
-              trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
-              thumbColor={isDark ? theme.colors.darkerBg : '#ffffff'}
-            />
-          </View>
-          <View style={styles.sep} />
-          <TouchableOpacity style={styles.row} onPress={onShowDeletedFiles}>
-            <View style={styles.rowLeft}>
-              <Delete01Icon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>Deleted Files</Text>
-            </View>
-            <ArrowRight01Icon size={16} color={theme.colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
+        <SettingsSection title="Content">
+          <SwitchRow
+            icon={File02Icon}
+            label="File Suggestions"
+            value={suggestions}
+            onChange={setSuggestions}
+          />
+          <SettingsRow
+            icon={Delete01Icon}
+            label="Deleted Files"
+            onPress={onShowDeletedFiles}
+            chevron
+          />
+        </SettingsSection>
 
-        {/* Support */}
-        <Text style={styles.sectionTitle}>SUPPORT</Text>
-        <View style={styles.card}>
-          <TouchableOpacity style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Share01Icon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>Share OrganicReader</Text>
-            </View>
-            <ArrowRight01Icon size={16} color={theme.colors.textSecondary} />
-          </TouchableOpacity>
-          <View style={styles.sep} />
-          <TouchableOpacity style={styles.row}>
-            <View style={styles.rowLeft}>
-              <StarIcon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>Rate the App</Text>
-            </View>
-            <ArrowRight01Icon size={16} color={theme.colors.textSecondary} />
-          </TouchableOpacity>
-          <View style={styles.sep} />
-          <TouchableOpacity style={styles.row}>
-            <View style={styles.rowLeft}>
-              <InformationCircleIcon size={18} color={theme.colors.primary} />
-              <Text style={styles.rowLabel}>About</Text>
-            </View>
-            <View style={styles.rowRight}>
-              <Text style={styles.rowValue}>v0.0.1</Text>
-              <ArrowRight01Icon size={16} color={theme.colors.textSecondary} />
-            </View>
-          </TouchableOpacity>
-        </View>
+        {/* Not implemented yet. */}
+        <SettingsSection title="Support">
+          <SettingsRow icon={Share01Icon} label="Share OrganicReader" chevron />
+          <SettingsRow icon={StarIcon} label="Rate the App" chevron />
+          <SettingsRow
+            icon={InformationCircleIcon}
+            label="About"
+            value={`v${version}`}
+            chevron
+          />
+        </SettingsSection>
 
-        <Text style={styles.footer}>OrganicReader v0.0.1</Text>
+        <Text style={styles.footer}>OrganicReader v{version}</Text>
       </ScrollView>
 
-      {/* Daily Goal Picker */}
       <BottomSheet
-        visible={showGoalPicker}
-        onClose={() => setShowGoalPicker(false)}
+        visible={showGoals}
+        onClose={() => setShowGoals(false)}
         title="Daily Reading Goal"
       >
-        {DAILY_GOALS.map((g) => (
+        {DAILY_GOALS.map(goal => (
           <TouchableOpacity
-            key={g}
-            style={styles.modalOption}
-            onPress={() => { setDailyGoal(g); setShowGoalPicker(false); }}
+            key={goal}
+            style={styles.goal}
+            onPress={() => {
+              setDailyGoal(goal);
+              setShowGoals(false);
+            }}
           >
-            <Text style={[styles.modalOptionText, dailyGoal === g && styles.modalOptionActive]}>
-              {g}
+            <Text
+              style={[styles.goalText, dailyGoal === goal && styles.goalActive]}
+            >
+              {goal}
             </Text>
-            {dailyGoal === g && (
+            {dailyGoal === goal && (
               <CheckmarkCircle01Icon size={20} color={theme.colors.primary} />
             )}
           </TouchableOpacity>
@@ -202,42 +161,18 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
 }
 
 function makeStyles(theme: Theme) {
-  const { colors, spacing, borderRadius } = theme;
+  const { colors, spacing } = theme;
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.darkBg },
     scrollContent: { padding: spacing.lg, paddingBottom: 40 },
-    headerRow: { alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.lg },
-    headerTitle: { fontSize: 22, fontWeight: '700', color: colors.primary },
-    sectionTitle: {
-      color: colors.textSecondary,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 1,
-      marginBottom: 6,
-      marginLeft: 4,
-      marginTop: 4,
-    },
-    card: {
-      backgroundColor: colors.surface,
-      borderRadius: borderRadius.md,
-      paddingVertical: 4,
-      marginBottom: spacing.lg,
-      overflow: 'hidden',
-    },
-    // Generic rows
-    row: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
+    headerRow: {
       alignItems: 'center',
-      paddingVertical: 14,
-      paddingHorizontal: 14,
+      marginTop: spacing.xl,
+      marginBottom: spacing.lg,
     },
-    rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    rowRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    rowLabel: { fontSize: 15, color: colors.textPrimary, fontWeight: '500' },
-    rowValue: { fontSize: 14, color: colors.textSecondary },
-    sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 14 },
+    headerTitle: { fontSize: 22, fontWeight: '700', color: colors.primary },
     // Accent color picker
+    accentLabel: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
     accentSection: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -267,7 +202,7 @@ function makeStyles(theme: Theme) {
       marginTop: 8,
       marginBottom: 16,
     },
-    modalOption: {
+    goal: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
@@ -276,9 +211,7 @@ function makeStyles(theme: Theme) {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
     },
-    modalOptionText: { fontSize: 16, color: colors.textPrimary },
-    modalOptionActive: { color: colors.primary, fontWeight: '600' },
+    goalText: { fontSize: 16, color: colors.textPrimary },
+    goalActive: { color: colors.primary, fontWeight: '600' },
   });
 }
-
-export default SettingsScreen;
