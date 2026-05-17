@@ -1,56 +1,62 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  Animated,
+  View,
 } from 'react-native';
+import {
+  Bookmark01Icon,
+  Delete01Icon,
+  MoreVerticalIcon,
+} from 'hugeicons-react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import { SearchField } from '../components/SearchField';
-import { useTheme } from '../ThemeContext';
-import { Theme } from '../theme';
-import { LibraryFile } from '../types';
+import { useToast } from '../components/Toast';
 import { useLibrary } from '../context/LibraryContext';
+import { Theme } from '../theme';
+import { useThemedStyles } from '../ThemeContext';
+import { DocumentType, LibraryFile } from '../types';
 import { formatLastOpened } from '../utils/formatDate';
-import {
-  MoreVerticalIcon,
-  Delete01Icon,
-  Bookmark01Icon,
-} from 'hugeicons-react-native';
 
-type Filter = 'All' | 'PDF' | 'DOCX' | 'TXT' | 'EPUB';
+type Filter = 'All' | DocumentType;
 const FILTERS: Filter[] = ['All', 'PDF', 'DOCX', 'TXT', 'EPUB'];
 
 function FileItem({
   file,
-  onOptions,
   onOpen,
-  styles,
-  accentColor,
-  iconColor,
+  onOptions,
 }: {
   file: LibraryFile;
-  onOptions: () => void;
   onOpen: () => void;
-  styles: ReturnType<typeof makeStyles>;
-  accentColor: string;
-  iconColor: string;
+  onOptions: () => void;
 }) {
-  const pct = Math.round(file.progress * 100);
+  const { theme, styles } = useThemedStyles(makeStyles);
+  const { colors } = theme;
+  const percent = Math.round(file.progress * 100);
   const isComplete = file.progress >= 1;
 
+  let progressLabel = 'Not started';
+  if (isComplete) progressLabel = 'Complete';
+  else if (percent > 0) progressLabel = `${percent}%`;
+
   return (
-    <TouchableOpacity style={styles.fileItem} activeOpacity={0.8} onPress={onOpen}>
+    <TouchableOpacity
+      style={styles.fileItem}
+      activeOpacity={0.8}
+      onPress={onOpen}
+    >
       <View style={styles.fileThumbnail}>
         <Text style={styles.thumbnailEmoji}>{file.thumbnail}</Text>
       </View>
       <View style={styles.fileInfo}>
         <View style={styles.fileNameRow}>
-          <Text style={styles.fileName} numberOfLines={1}>{file.name}</Text>
-          {file.bookmarks?.length > 0 && (
-            <Bookmark01Icon size={14} color={accentColor} />
+          <Text style={styles.fileName} numberOfLines={1}>
+            {file.name}
+          </Text>
+          {file.bookmarks.length > 0 && (
+            <Bookmark01Icon size={14} color={colors.primary} />
           )}
         </View>
         <View style={styles.fileMeta}>
@@ -67,75 +73,49 @@ function FileItem({
           <View
             style={[
               styles.progressFill,
-              {
-                width: `${pct}%` as any,
-                backgroundColor: isComplete ? accentColor + 'aa' : accentColor,
-              },
+              isComplete && styles.progressComplete,
+              { width: `${percent}%` },
             ]}
           />
         </View>
-        <Text style={styles.progressLabel}>
-          {isComplete ? 'Complete' : pct > 0 ? `${pct}%` : 'Not started'}
-        </Text>
+        <Text style={styles.progressLabel}>{progressLabel}</Text>
       </View>
       <TouchableOpacity
+        accessibilityLabel={`Options for ${file.name}`}
         style={styles.optionsBtn}
         onPress={onOptions}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        hitSlop={8}
       >
-        <MoreVerticalIcon size={20} color={iconColor} />
+        <MoreVerticalIcon size={20} color={colors.textSecondary} />
       </TouchableOpacity>
     </TouchableOpacity>
   );
 }
 
-export function LibraryScreen({ onOpenFile }: { onOpenFile?: (file: LibraryFile) => void }) {
-  const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
+interface Props {
+  onOpenFile: (file: LibraryFile) => void;
+}
+
+export function LibraryScreen({ onOpenFile }: Props) {
+  const { theme, styles } = useThemedStyles(makeStyles);
   const { files, softDeleteFile } = useLibrary();
+  const { toast, showToast } = useToast();
   const [filter, setFilter] = useState<Filter>('All');
   const [search, setSearch] = useState('');
   const [selectedFile, setSelectedFile] = useState<LibraryFile | null>(null);
-  const [showOptions, setShowOptions] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const toastOpacity = useRef(new Animated.Value(0)).current;
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeOptions = () => setSelectedFile(null);
 
-  const closeOptions = () => { setShowOptions(false); setSelectedFile(null); };
-
-  // Show toast helper
-  const showToast = (message: string) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToastMessage(message);
-    Animated.sequence([
-      Animated.timing(toastOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.delay(2000),
-      Animated.timing(toastOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-    ]).start(() => setToastMessage(null));
-  };
-
-  const filtered = useMemo(
-    () =>
-      files.filter((f) => {
-        const matchType = filter === 'All' || f.type === filter;
-        const matchSearch = f.name.toLowerCase().includes(search.toLowerCase());
-        return matchType && matchSearch;
-      }),
-    [files, filter, search]
+  const isFiltered = search !== '' || filter !== 'All';
+  const visibleFiles = files.filter(
+    file =>
+      (filter === 'All' || file.type === filter) &&
+      file.name.toLowerCase().includes(search.toLowerCase()),
   );
 
-  const openOptions = (file: LibraryFile) => {
-    setSelectedFile(file);
-    setShowOptions(true);
-  };
-
-  const handleDelete = async () => {
-    if (!selectedFile) return;
-    const fileName = selectedFile.name;
-    setShowOptions(false);
-    await softDeleteFile(selectedFile);
-    setSelectedFile(null);
-    showToast(`"${fileName}" moved to Deleted Files`);
+  const moveToTrash = (file: LibraryFile) => {
+    closeOptions();
+    softDeleteFile(file);
+    showToast(`"${file.name}" moved to Deleted Files`);
   };
 
   return (
@@ -145,101 +125,102 @@ export function LibraryScreen({ onOpenFile }: { onOpenFile?: (file: LibraryFile)
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Library</Text>
-          <Text style={styles.headerCount}>{filtered.length} documents</Text>
+          <Text style={styles.headerCount}>
+            {visibleFiles.length} documents
+          </Text>
         </View>
 
-        {/* Search bar */}
         <SearchField
-          style={styles.searchBar}
+          style={styles.search}
           placeholder="Search documents..."
           value={search}
           onChange={setSearch}
         />
 
-        {/* Filter pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}
         >
-          {FILTERS.map((f) => (
+          {FILTERS.map(option => (
             <TouchableOpacity
-              key={f}
-              style={[styles.filterPill, filter === f && { backgroundColor: theme.colors.primary }]}
-              onPress={() => setFilter(f)}
+              key={option}
+              style={[
+                styles.filterPill,
+                filter === option && styles.filterPillSelected,
+              ]}
+              onPress={() => setFilter(option)}
             >
               <Text
                 style={[
                   styles.filterPillText,
-                  filter === f && { color: theme.colors.darkBg },
+                  filter === option && styles.filterPillTextSelected,
                 ]}
               >
-                {f}
+                {option}
               </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
 
-        {/* Files list */}
-        {filtered.length === 0 ? (
+        {visibleFiles.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>
-              {search || filter !== 'All' ? 'No matching documents' : 'No documents yet'}
+              {isFiltered ? 'No matching documents' : 'No documents yet'}
             </Text>
-            <Text style={styles.emptySubtext}>
-              {!search && filter === 'All' ? 'Import a file from the Home screen.' : ''}
-            </Text>
+            {!isFiltered && (
+              <Text style={styles.emptySubtext}>
+                Import a file from the Home screen.
+              </Text>
+            )}
           </View>
         ) : (
           <View style={styles.filesList}>
-            {filtered.map((file, idx) => (
+            {visibleFiles.map((file, i) => (
               <React.Fragment key={file.id}>
+                {i > 0 && <View style={styles.divider} />}
                 <FileItem
                   file={file}
-                  onOptions={() => openOptions(file)}
-                  onOpen={() => onOpenFile?.(file)}
-                  styles={styles}
-                  accentColor={theme.colors.primary}
-                  iconColor={theme.colors.textSecondary}
+                  onOpen={() => onOpenFile(file)}
+                  onOptions={() => setSelectedFile(file)}
                 />
-                {idx < filtered.length - 1 && <View style={styles.divider} />}
               </React.Fragment>
             ))}
           </View>
         )}
       </ScrollView>
 
-      {/* File Options Sheet */}
-      <BottomSheet visible={showOptions} onClose={closeOptions}>
+      <BottomSheet visible={selectedFile !== null} onClose={closeOptions}>
         {selectedFile && (
-          <View style={styles.optionsFileHeader}>
-            <Text style={styles.optionsFileEmoji}>{selectedFile.thumbnail}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.optionsFileName, { color: theme.colors.textPrimary }]} numberOfLines={1}>
-                {selectedFile.name}
+          <>
+            <View style={styles.optionsFileHeader}>
+              <Text style={styles.optionsFileEmoji}>
+                {selectedFile.thumbnail}
               </Text>
-              <Text style={[styles.optionsFileMeta, { color: theme.colors.textSecondary }]}>
-                {selectedFile.type} · Added {selectedFile.dateAdded}
-              </Text>
+              <View style={styles.optionsFileInfo}>
+                <Text style={styles.optionsFileName} numberOfLines={1}>
+                  {selectedFile.name}
+                </Text>
+                <Text style={styles.optionsFileMeta}>
+                  {selectedFile.type} · Added {selectedFile.dateAdded}
+                </Text>
+              </View>
             </View>
-          </View>
+            <View style={styles.optionsSep} />
+            <TouchableOpacity
+              style={styles.optionRow}
+              onPress={() => moveToTrash(selectedFile)}
+            >
+              <Delete01Icon size={20} color={theme.colors.danger} />
+              <Text style={styles.optionLabel}>Move to Deleted Files</Text>
+            </TouchableOpacity>
+          </>
         )}
-        <View style={[styles.optionsSep, { backgroundColor: theme.colors.border }]} />
-        <TouchableOpacity style={styles.optionRow} onPress={handleDelete}>
-          <Delete01Icon size={20} color="#e05555" />
-          <Text style={[styles.optionLabel, { color: '#e05555' }]}>Move to Deleted Files</Text>
-        </TouchableOpacity>
       </BottomSheet>
 
-      {/* Toast */}
-      {toastMessage && (
-        <Animated.View style={[styles.toast, { opacity: toastOpacity, backgroundColor: theme.colors.surface }]}>
-          <Text style={[styles.toastText, { color: theme.colors.textPrimary }]}>{toastMessage}</Text>
-        </Animated.View>
-      )}
+      {toast}
     </>
   );
 }
@@ -258,7 +239,7 @@ function makeStyles(theme: Theme) {
     },
     headerTitle: { fontSize: 24, fontWeight: '800', color: colors.primary },
     headerCount: { fontSize: 13, color: colors.textSecondary },
-    searchBar: { marginBottom: spacing.md },
+    search: { marginBottom: spacing.md },
     filterRow: { gap: spacing.sm, paddingBottom: spacing.md },
     filterPill: {
       paddingVertical: 6,
@@ -268,7 +249,13 @@ function makeStyles(theme: Theme) {
       borderWidth: 1,
       borderColor: colors.border,
     },
-    filterPillText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+    filterPillSelected: { backgroundColor: colors.primary },
+    filterPillTextSelected: { color: colors.darkBg },
+    filterPillText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.textSecondary,
+    },
     filesList: {
       backgroundColor: colors.surface,
       borderRadius: borderRadius.lg,
@@ -294,7 +281,12 @@ function makeStyles(theme: Theme) {
     thumbnailEmoji: { fontSize: 26 },
     fileInfo: { flex: 1, gap: 3 },
     fileNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    fileName: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, flex: 1 },
+    fileName: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.textPrimary,
+      flex: 1,
+    },
     fileMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     typeBadge: {
       paddingHorizontal: 6,
@@ -311,7 +303,12 @@ function makeStyles(theme: Theme) {
       overflow: 'hidden',
       marginTop: 4,
     },
-    progressFill: { height: 3, borderRadius: 2 },
+    progressFill: {
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: colors.primary,
+    },
+    progressComplete: { opacity: 0.67 },
     progressLabel: { fontSize: 10, color: colors.textSecondary },
     optionsBtn: { paddingLeft: spacing.sm },
     divider: {
@@ -322,7 +319,6 @@ function makeStyles(theme: Theme) {
     emptyState: { paddingVertical: 48, alignItems: 'center', gap: 8 },
     emptyText: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
     emptySubtext: { color: colors.textSecondary, fontSize: 13 },
-    // Options sheet
     optionsFileHeader: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -330,34 +326,28 @@ function makeStyles(theme: Theme) {
       paddingVertical: spacing.md,
     },
     optionsFileEmoji: { fontSize: 32 },
-    optionsFileName: { fontSize: 15, fontWeight: '700' },
-    optionsFileMeta: { fontSize: 12, marginTop: 2 },
-    optionsSep: { height: StyleSheet.hairlineWidth, marginBottom: spacing.sm },
+    optionsFileInfo: { flex: 1 },
+    optionsFileName: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.textPrimary,
+    },
+    optionsFileMeta: {
+      fontSize: 12,
+      marginTop: 2,
+      color: colors.textSecondary,
+    },
+    optionsSep: {
+      height: StyleSheet.hairlineWidth,
+      marginBottom: spacing.sm,
+      backgroundColor: colors.border,
+    },
     optionRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
       paddingVertical: 14,
     },
-    optionLabel: { fontSize: 16, fontWeight: '500' },
-    // Toast
-    toast: {
-      position: 'absolute',
-      bottom: 100,
-      left: '50%',
-      transform: [{ translateX: -150 }],
-      width: 300,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
-      borderRadius: borderRadius.md,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.15,
-      shadowRadius: 8,
-      elevation: 5,
-    },
-    toastText: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
+    optionLabel: { fontSize: 16, fontWeight: '500', color: colors.danger },
   });
 }
-
-export default LibraryScreen;

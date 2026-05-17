@@ -1,12 +1,22 @@
-import React, { useMemo } from 'react';
-import { View, ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
-import { useTheme } from '../ThemeContext';
+import React from 'react';
+import {
+  View,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+} from 'react-native';
+import { IMPORT_SOURCES, ImportSource } from '../config/importSources';
+import { useThemedStyles } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
 import { useLibrary } from '../context/LibraryContext';
-import { IMPORT_SOURCES, ImportSource } from '../config/importSources';
 import { formatLastOpened } from '../utils/formatDate';
-import { calculateReadingTime, calculateStreak } from '../utils/readingStats';
+import {
+  calculateReadingTime,
+  calculateStreak,
+  getWeekActivity,
+} from '../utils/readingStats';
 import { FireIcon, Clock01Icon, BookOpen01Icon } from 'hugeicons-react-native';
 
 const WEEK_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -24,32 +34,17 @@ interface Props {
 }
 
 export function HomeScreen({ onOpenFile, onImport }: Props) {
-  const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { theme, styles } = useThemedStyles(makeStyles);
   const { files } = useLibrary();
 
-  const weekActivity = useMemo(() => {
-    const today = new Date();
-    const dayOfWeek = today.getDay(); // 0=Sun
-    const monday = new Date(today);
-    monday.setDate(today.getDate() - ((dayOfWeek + 6) % 7));
-    return WEEK_LABELS.map((label, i) => {
-      const day = new Date(monday);
-      day.setDate(monday.getDate() + i);
-      const dayStr = day.toDateString();
-      const active = files.some(f => f.lastOpenedAt && new Date(f.lastOpenedAt).toDateString() === dayStr);
-      return { label, active };
-    });
-  }, [files]);
-
-  const continueReading = useMemo(() => {
-    if (files.length === 0) return null;
-    return [...files].sort((a, b) => {
-      const dateA = a.lastOpenedAt ? new Date(a.lastOpenedAt).getTime() : 0;
-      const dateB = b.lastOpenedAt ? new Date(b.lastOpenedAt).getTime() : 0;
-      return dateB - dateA;
-    })[0];
-  }, [files]);
+  const weekActivity = getWeekActivity(files);
+  const lastOpened = (file: LibraryFile) => file.lastOpenedAt ?? '';
+  // ISO timestamps sort chronologically as plain strings.
+  const continueReading = files.reduce<LibraryFile | null>(
+    (latest, file) =>
+      !latest || lastOpened(file) > lastOpened(latest) ? file : latest,
+    null,
+  );
 
   return (
     <ScrollView
@@ -61,47 +56,69 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
       <View style={styles.headerRow}>
         <View>
           <Text style={styles.greeting}>{getGreeting()}</Text>
-          <Text style={styles.appName}>Reader</Text>
+          <Text style={styles.appName}>OrganicReader</Text>
         </View>
       </View>
 
       {/* Streak + Stats row */}
       <View style={styles.statsRow}>
-        <View style={[styles.streakCard, { borderLeftColor: theme.colors.primary }]}>
+        <View
+          style={[styles.streakCard, { borderLeftColor: theme.colors.primary }]}
+        >
           <View style={styles.streakTop}>
             <FireIcon size={20} color={theme.colors.primary} />
             <Text style={styles.streakCount}>{calculateStreak(files)}</Text>
           </View>
           <Text style={styles.streakLabel}>Day Streak</Text>
           <View style={styles.streakDays}>
-            {weekActivity.map(({ label, active }, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.streakDot,
-                  { backgroundColor: active ? theme.colors.primary : theme.colors.border },
-                ]}
-              >
-                <Text
+            {WEEK_LABELS.map((label, i) => {
+              const active = weekActivity[i];
+              return (
+                <View
+                  key={i}
                   style={[
-                    styles.streakDayLabel,
-                    { color: active ? theme.colors.darkBg : theme.colors.textSecondary },
+                    styles.streakDot,
+                    {
+                      backgroundColor: active
+                        ? theme.colors.primary
+                        : theme.colors.border,
+                    },
                   ]}
                 >
-                  {label}
-                </Text>
-              </View>
-            ))}
+                  <Text
+                    style={[
+                      styles.streakDayLabel,
+                      {
+                        color: active
+                          ? theme.colors.darkBg
+                          : theme.colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
         </View>
 
         <View style={styles.statsCol}>
-          <View style={[styles.statMini, { borderLeftColor: theme.colors.primary }]}>
+          <View
+            style={[styles.statMini, { borderLeftColor: theme.colors.primary }]}
+          >
             <Clock01Icon size={16} color={theme.colors.primary} />
-            <Text style={styles.statMiniValue}>{calculateReadingTime(files)}</Text>
+            <Text style={styles.statMiniValue}>
+              {calculateReadingTime(files)}
+            </Text>
             <Text style={styles.statMiniLabel}>This week</Text>
           </View>
-          <View style={[styles.statMini, { borderLeftColor: theme.colors.primaryLight }]}>
+          <View
+            style={[
+              styles.statMini,
+              { borderLeftColor: theme.colors.primaryLight },
+            ]}
+          >
             <BookOpen01Icon size={16} color={theme.colors.primaryLight} />
             <Text style={styles.statMiniValue}>{files.length}</Text>
             <Text style={styles.statMiniLabel}>Documents</Text>
@@ -119,20 +136,25 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
             onPress={() => onOpenFile(continueReading)}
           >
             <View style={styles.continueThumbnail}>
-              <Text style={styles.continueEmoji}>{continueReading.thumbnail}</Text>
+              <Text style={styles.continueEmoji}>
+                {continueReading.thumbnail}
+              </Text>
             </View>
             <View style={styles.continueInfo}>
-              <Text style={styles.continueTitle} numberOfLines={1}>{continueReading.name}</Text>
+              <Text style={styles.continueTitle} numberOfLines={1}>
+                {continueReading.name}
+              </Text>
               <Text style={styles.continueAuthor}>
                 {continueReading.type}
-                {continueReading.bookmarks?.length > 0 && ` · ${continueReading.bookmarks.slice(-1)[0].label}`}
+                {continueReading.bookmarks.length > 0 &&
+                  ` · ${continueReading.bookmarks.slice(-1)[0].label}`}
               </Text>
               <View style={styles.progressBarTrack}>
                 <View
                   style={[
                     styles.progressBarFill,
                     {
-                      width: `${Math.round(continueReading.progress * 100)}%` as any,
+                      width: `${Math.round(continueReading.progress * 100)}%`,
                       backgroundColor: theme.colors.primary,
                     },
                   ]}
@@ -142,11 +164,22 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
                 <Text style={styles.continueProgress}>
                   {Math.round(continueReading.progress * 100)}% complete
                 </Text>
-                <Text style={styles.lastReadTime}>{formatLastOpened(continueReading.lastOpenedAt)}</Text>
+                <Text style={styles.lastReadTime}>
+                  {formatLastOpened(continueReading.lastOpenedAt)}
+                </Text>
               </View>
             </View>
-            <View style={[styles.continueBtn, { backgroundColor: theme.colors.primary }]}>
-              <Text style={[styles.continueBtnText, { color: theme.colors.darkBg }]}>Read</Text>
+            <View
+              style={[
+                styles.continueBtn,
+                { backgroundColor: theme.colors.primary },
+              ]}
+            >
+              <Text
+                style={[styles.continueBtnText, { color: theme.colors.darkBg }]}
+              >
+                Read
+              </Text>
             </View>
           </TouchableOpacity>
         </>
@@ -162,7 +195,12 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
             activeOpacity={0.75}
             onPress={() => onImport(id)}
           >
-            <View style={[styles.importIconBg, { backgroundColor: theme.colors.darkerBg }]}>
+            <View
+              style={[
+                styles.importIconBg,
+                { backgroundColor: theme.colors.darkerBg },
+              ]}
+            >
               <Icon size={24} color={theme.colors.primary} />
             </View>
             <Text style={styles.importLabel}>{shortLabel}</Text>
@@ -187,7 +225,11 @@ function makeStyles(theme: Theme) {
     },
     greeting: { fontSize: 13, color: colors.textSecondary, marginBottom: 2 },
     appName: { fontSize: 24, fontWeight: '800', color: colors.primary },
-    statsRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xxl },
+    statsRow: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginBottom: spacing.xxl,
+    },
     streakCard: {
       flex: 1,
       backgroundColor: colors.surface,
@@ -198,8 +240,16 @@ function makeStyles(theme: Theme) {
     },
     streakTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     streakCount: { fontSize: 22, fontWeight: '800', color: colors.primary },
-    streakLabel: { fontSize: 11, color: colors.textSecondary, fontWeight: '600' },
-    streakDays: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+    streakLabel: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      fontWeight: '600',
+    },
+    streakDays: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 8,
+    },
     streakDot: {
       width: 18,
       height: 18,
@@ -220,7 +270,11 @@ function makeStyles(theme: Theme) {
       alignItems: 'center',
       gap: spacing.sm,
     },
-    statMiniValue: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
+    statMiniValue: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.textPrimary,
+    },
     statMiniLabel: { fontSize: 10, color: colors.textSecondary },
     sectionTitle: {
       fontSize: 13,
@@ -251,7 +305,11 @@ function makeStyles(theme: Theme) {
     },
     continueEmoji: { fontSize: 28 },
     continueInfo: { flex: 1, gap: 3 },
-    continueTitle: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
+    continueTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.textPrimary,
+    },
     continueAuthor: { fontSize: 12, color: colors.textSecondary },
     progressBarTrack: {
       height: 4,
@@ -261,9 +319,17 @@ function makeStyles(theme: Theme) {
       overflow: 'hidden',
     },
     progressBarFill: { height: 4, borderRadius: 2 },
-    progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    progressRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
     continueProgress: { fontSize: 11, color: colors.textSecondary },
-    lastReadTime: { fontSize: 10, color: colors.textSecondary, fontWeight: '600' },
+    lastReadTime: {
+      fontSize: 10,
+      color: colors.textSecondary,
+      fontWeight: '600',
+    },
     continueBtn: {
       borderRadius: borderRadius.sm,
       paddingVertical: 8,
