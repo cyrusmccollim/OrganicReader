@@ -1,0 +1,92 @@
+import React from 'react';
+import { Text } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  ReactTestInstance,
+  ReactTestRenderer,
+  act,
+  create,
+} from 'react-test-renderer';
+import App from '../../App';
+import { findModel } from '../../src/config/ttsModels';
+import { StorageKeys } from '../../src/services/StorageKeys';
+import { DocumentType } from '../../src/types';
+import { files, flush } from './speech';
+
+export const DOCS = '/docs/OrganicReader/documents';
+const VOICE = findModel('en');
+export const TEXT = 'Number zero. Number one. Number two. Number three.';
+
+let app: ReactTestRenderer;
+
+export const root = () => app.root;
+
+function installVoice() {
+  const directory = `/docs/tts-models/${VOICE.voiceDirName}`;
+  files.set(`${directory}/${VOICE.modelOnnxName}`, '');
+  files.set(`${directory}/tokens.txt`, '');
+  files.set('/docs/tts-models/espeak-ng-data/data', '');
+}
+
+export async function launch({
+  type = 'TXT' as DocumentType,
+  progress = 0,
+} = {}) {
+  files.set(`${DOCS}/1.txt`, TEXT);
+  await AsyncStorage.setItem(
+    StorageKeys.LIBRARY,
+    JSON.stringify([
+      {
+        id: 'book',
+        name: 'My Book',
+        type,
+        thumbnail: '',
+        dateAdded: '#1',
+        progress,
+        uri: `file://${DOCS}/1.txt`,
+      },
+    ]),
+  );
+  await act(async () => {
+    app = create(<App />);
+  });
+  await flush();
+}
+
+const textOf = (node: ReactTestInstance) =>
+  node
+    .findAllByType(Text)
+    .map(text => [text.props.children].flat(Infinity).join(''));
+export const isShown = (text: string) => textOf(app.root).includes(text);
+
+/** Presses the innermost pressable with this label or text. */
+export async function press(label: string) {
+  const matches = app.root.findAll(
+    node =>
+      typeof node.props.onPress === 'function' &&
+      (node.props.accessibilityLabel === label || textOf(node).includes(label)),
+  );
+  if (matches.length === 0) throw new Error(`Nothing to press: ${label}`);
+  await act(async () => matches[matches.length - 1].props.onPress());
+  await flush();
+}
+
+export const savedBook = async () =>
+  JSON.parse((await AsyncStorage.getItem(StorageKeys.LIBRARY))!).find(
+    ({ id }: { id: string }) => id === 'book',
+  );
+
+/** Gives every test a fresh app with one voice installed. Call at the top of a file. */
+export function setUpApp() {
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    files.clear();
+    await AsyncStorage.clear();
+    installVoice();
+  });
+  afterEach(async () => {
+    await act(async () => app.unmount());
+    jest.useRealTimers();
+  });
+}
