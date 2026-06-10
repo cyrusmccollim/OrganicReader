@@ -184,7 +184,7 @@ function VoiceRow({
 
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
-    search: { backgroundColor: colors.darkerBg, marginBottom: 8 },
+    search: { backgroundColor: colors.recessed, marginBottom: 8 },
     tabs: { flexGrow: 0, flexShrink: 0, minHeight: 42, marginBottom: 12 },
     tabsContent: { gap: 8, padding: 4, alignItems: 'center' },
     tab: {
@@ -193,7 +193,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderRadius: 20,
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
     tabSelected: {
       borderColor: colors.primary,
@@ -202,12 +202,12 @@ const makeStyles = ({ colors }: Theme) =>
     tabText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
     tabTextSelected: { fontWeight: '700', color: colors.primary },
     empty: { alignItems: 'center', paddingVertical: 40, gap: 10 },
-    emptyText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+    emptyText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
     card: {
       borderRadius: 16,
       overflow: 'hidden',
       marginBottom: 24,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
     voice: {
       flexDirection: 'row',

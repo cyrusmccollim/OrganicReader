@@ -9,15 +9,13 @@ import {
 } from 'react-native';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
-import { Icon } from './icon';
 
 interface Props {
   visible: boolean;
   title: string;
   message?: string;
   confirmLabel: string;
-  /** Marks the action as destructive and shows this icon above the title. */
-  dangerIcon?: Icon;
+  destructive?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   children?: React.ReactNode;
@@ -28,28 +26,25 @@ export function Dialog({
   title,
   message,
   confirmLabel,
-  dangerIcon: DangerIcon,
+  destructive = false,
   onConfirm,
   onClose,
   children,
 }: Props) {
-  const { theme, styles } = useThemedStyles(makeStyles);
+  const { styles } = useThemedStyles(makeStyles);
 
   return (
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
         {/* Claim taps so they don't reach the backdrop and close the dialog. */}
         <View style={styles.box} onStartShouldSetResponder={() => true}>
-          {DangerIcon && (
-            <View style={styles.icon}>
-              <DangerIcon size={28} color={theme.colors.danger} />
-            </View>
-          )}
           <Text style={styles.title}>{title}</Text>
           {message !== undefined && (
             <Text style={styles.message}>{message}</Text>
@@ -65,11 +60,11 @@ export function Dialog({
             <TouchableOpacity
               style={[
                 styles.button,
-                DangerIcon ? styles.danger : styles.confirm,
+                destructive ? styles.danger : styles.confirm,
               ]}
               onPress={onConfirm}
             >
-              <Text style={DangerIcon ? styles.dangerText : styles.confirmText}>
+              <Text style={destructive ? styles.dangerText : styles.confirmText}>
                 {confirmLabel}
               </Text>
             </TouchableOpacity>
@@ -80,7 +75,7 @@ export function Dialog({
   );
 }
 
-const makeStyles = ({ colors, spacing }: Theme) =>
+const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
   StyleSheet.create({
     backdrop: {
       flex: 1,
@@ -91,50 +86,38 @@ const makeStyles = ({ colors, spacing }: Theme) =>
     },
     box: {
       backgroundColor: colors.surface,
-      borderRadius: 20,
+      borderRadius: borderRadius.lg,
       padding: spacing.xl,
       width: '100%',
       maxWidth: 340,
     },
-    icon: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: `${colors.danger}18`,
-      justifyContent: 'center',
-      alignItems: 'center',
-      alignSelf: 'center',
-      marginBottom: spacing.lg,
-    },
     title: {
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: '700',
       color: colors.textPrimary,
-      textAlign: 'center',
       marginBottom: spacing.sm,
     },
     message: {
-      fontSize: 14,
+      fontSize: 15,
       lineHeight: 20,
       color: colors.textSecondary,
-      textAlign: 'center',
       marginBottom: spacing.xl,
     },
     actions: { flexDirection: 'row', gap: spacing.sm },
     button: {
       flex: 1,
       paddingVertical: 13,
-      borderRadius: 10,
+      borderRadius: borderRadius.sm,
       alignItems: 'center',
     },
-    cancel: { backgroundColor: colors.darkerBg },
+    cancel: { borderWidth: 1, borderColor: colors.border },
     cancelText: {
       fontSize: 15,
       fontWeight: '600',
-      color: colors.textSecondary,
+      color: colors.textPrimary,
     },
     confirm: { backgroundColor: colors.primary },
-    confirmText: { fontSize: 15, fontWeight: '700', color: colors.darkBg },
+    confirmText: { fontSize: 15, fontWeight: '700', color: colors.onPrimary },
     danger: { backgroundColor: colors.danger },
-    dangerText: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
+    dangerText: { fontSize: 15, fontWeight: '700', color: colors.onPrimary },
   });

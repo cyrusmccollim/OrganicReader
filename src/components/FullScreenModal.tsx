@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Cancel01Icon, CheckmarkSquare02Icon } from 'hugeicons-react-native';
+import { Cancel01Icon } from 'hugeicons-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLatest } from '../hooks/useLatest';
 import { Theme } from '../theme';
@@ -77,15 +77,13 @@ export function FullScreenModal({
             </TouchableOpacity>
             <Text style={styles.title}>{title}</Text>
             <TouchableOpacity
-              accessibilityLabel="Save"
               style={styles.headerButton}
               onPress={confirm}
               disabled={!confirmEnabled}
             >
-              <CheckmarkSquare02Icon
-                size={24}
-                color={confirmEnabled ? colors.primary : colors.textSecondary}
-              />
+              <Text style={[styles.save, !confirmEnabled && styles.disabled]}>
+                Save
+              </Text>
             </TouchableOpacity>
           </View>
           {children}
@@ -99,7 +97,7 @@ const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     overlay: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.darkBg,
+      backgroundColor: colors.background,
       zIndex: 100,
     },
     fill: { flex: 1 },
@@ -119,5 +117,7 @@ const makeStyles = ({ colors }: Theme) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
+    save: { fontSize: 15, fontWeight: '700', color: colors.primary },
+    disabled: { color: colors.textSecondary },
     title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   });

@@ -44,18 +44,18 @@ export function AppearanceSheet({ visible, onClose }: Props) {
         <Text style={styles.sectionLabel}>Theme</Text>
         <View style={styles.themes}>
           {READER_THEMES.map(id => {
-            const { label, background, text } = READER_PALETTES[id];
+            const { label, colors } = READER_PALETTES[id];
             return (
               <TouchableOpacity
                 key={id}
                 style={[
                   styles.theme,
-                  { backgroundColor: background },
+                  { backgroundColor: colors.background },
                   appearance.theme === id && styles.themeSelected,
                 ]}
                 onPress={() => updateAppearance({ theme: id })}
               >
-                <Text style={[styles.themeLabel, { color: text }]}>
+                <Text style={[styles.themeLabel, { color: colors.textPrimary }]}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -116,8 +116,8 @@ export function AppearanceSheet({ visible, onClose }: Props) {
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     sectionLabel: {
-      fontSize: 11,
-      fontWeight: '800',
+      fontSize: 12,
+      fontWeight: '700',
       letterSpacing: 1.5,
       textTransform: 'uppercase',
       marginBottom: 10,
@@ -148,7 +148,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderRadius: 22,
       justifyContent: 'center',
       alignItems: 'center',
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
     sizeTrack: {
       flex: 1,
@@ -167,7 +167,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderColor: 'transparent',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
     fontSelected: {
       borderColor: colors.primary,
@@ -180,5 +180,5 @@ const makeStyles = ({ colors }: Theme) =>
       color: colors.textPrimary,
     },
     fontPreviewSelected: { color: colors.primary },
-    fontLabel: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+    fontLabel: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
   });

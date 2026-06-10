@@ -15,7 +15,12 @@ export function ScreenHeader({ title, onBack, action }: Props) {
   const { theme, styles } = useThemedStyles(makeStyles);
   return (
     <View style={styles.row}>
-      <TouchableOpacity onPress={onBack} style={styles.side} hitSlop={8}>
+      <TouchableOpacity
+        accessibilityLabel="Back"
+        onPress={onBack}
+        style={styles.side}
+        hitSlop={8}
+      >
         <ArrowLeft01Icon size={24} color={theme.colors.textPrimary} />
       </TouchableOpacity>
       <Text style={styles.title}>{title}</Text>
@@ -30,9 +35,9 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingVertical: spacing.lg,
+      paddingVertical: spacing.sm,
     },
     side: { minWidth: 48, height: 40, justifyContent: 'center' },
     action: { alignItems: 'flex-end' },
-    title: { fontSize: 18, fontWeight: '700', color: colors.primary },
+    title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   });

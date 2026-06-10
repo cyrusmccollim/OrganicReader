@@ -228,7 +228,7 @@ export function LibraryScreen({ onOpenFile }: Props) {
 function makeStyles(theme: Theme) {
   const { colors, spacing, borderRadius } = theme;
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.darkBg },
+    container: { flex: 1, backgroundColor: colors.background },
     content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
     headerRow: {
       flexDirection: 'row',
@@ -237,7 +237,7 @@ function makeStyles(theme: Theme) {
       marginTop: spacing.xl,
       marginBottom: spacing.lg,
     },
-    headerTitle: { fontSize: 24, fontWeight: '800', color: colors.primary },
+    headerTitle: { fontSize: 24, fontWeight: '700', color: colors.primary },
     headerCount: { fontSize: 13, color: colors.textSecondary },
     search: { marginBottom: spacing.md },
     filterRow: { gap: spacing.sm, paddingBottom: spacing.md },
@@ -250,7 +250,7 @@ function makeStyles(theme: Theme) {
       borderColor: colors.border,
     },
     filterPillSelected: { backgroundColor: colors.primary },
-    filterPillTextSelected: { color: colors.darkBg },
+    filterPillTextSelected: { color: colors.onPrimary },
     filterPillText: {
       fontSize: 13,
       fontWeight: '600',
@@ -273,7 +273,7 @@ function makeStyles(theme: Theme) {
       width: 50,
       height: 50,
       borderRadius: borderRadius.sm,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
       justifyContent: 'center',
       alignItems: 'center',
       marginRight: spacing.md,
@@ -282,7 +282,7 @@ function makeStyles(theme: Theme) {
     fileInfo: { flex: 1, gap: 3 },
     fileNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     fileName: {
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: '600',
       color: colors.textPrimary,
       flex: 1,
@@ -292,10 +292,10 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 4,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
-    typeText: { fontSize: 10, fontWeight: '700', color: colors.textSecondary },
-    fileDate: { fontSize: 11, color: colors.textSecondary },
+    typeText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+    fileDate: { fontSize: 12, color: colors.textSecondary },
     progressTrack: {
       height: 3,
       backgroundColor: colors.border,
@@ -309,7 +309,7 @@ function makeStyles(theme: Theme) {
       backgroundColor: colors.primary,
     },
     progressComplete: { opacity: 0.67 },
-    progressLabel: { fontSize: 10, color: colors.textSecondary },
+    progressLabel: { fontSize: 12, color: colors.textSecondary },
     optionsBtn: { paddingLeft: spacing.sm },
     divider: {
       height: StyleSheet.hairlineWidth,
@@ -348,6 +348,6 @@ function makeStyles(theme: Theme) {
       gap: spacing.md,
       paddingVertical: 14,
     },
-    optionLabel: { fontSize: 16, fontWeight: '500', color: colors.danger },
+    optionLabel: { fontSize: 15, fontWeight: '500', color: colors.danger },
   });
 }

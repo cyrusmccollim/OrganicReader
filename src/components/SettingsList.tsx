@@ -5,13 +5,13 @@ import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
 import { Icon } from './icon';
 
-/** A titled card that puts a separator between its rows. */
+/** A card, optionally titled, that puts a separator between its rows. */
 export function SettingsSection({
   title,
   inset = false,
   children,
 }: {
-  title: string;
+  title?: string;
   /** Recessed colours, for use inside a sheet. */
   inset?: boolean;
   children: React.ReactNode;
@@ -19,7 +19,7 @@ export function SettingsSection({
   const { styles } = useThemedStyles(makeStyles);
   return (
     <>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      {title !== undefined && <Text style={styles.sectionTitle}>{title}</Text>}
       <View style={[styles.card, inset && styles.cardInset]}>
         {React.Children.toArray(children).map((row, i) => (
           <React.Fragment key={i}>
@@ -58,7 +58,10 @@ export function SettingsRow({
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} disabled={!onPress}>
       {RowIcon && (
-        <RowIcon size={18} color={danger ? colors.danger : colors.primary} />
+        <RowIcon
+          size={20}
+          color={danger ? colors.danger : colors.textSecondary}
+        />
       )}
       <Text style={[styles.label, danger && styles.labelDanger]}>{label}</Text>
       {value !== undefined && (
@@ -101,28 +104,29 @@ const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
   StyleSheet.create({
     sectionTitle: {
       color: colors.textSecondary,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 1,
-      textTransform: 'uppercase',
-      marginBottom: 6,
-      marginLeft: 4,
-      marginTop: 4,
+      fontSize: 13,
+      fontWeight: '600',
+      marginBottom: spacing.sm,
     },
     card: {
       backgroundColor: colors.surface,
       borderRadius: borderRadius.md,
-      paddingVertical: 4,
-      marginBottom: spacing.lg,
+      marginBottom: spacing.xl,
       overflow: 'hidden',
     },
-    cardInset: { backgroundColor: colors.darkerBg },
+    cardInset: { backgroundColor: colors.recessed },
     separator: {
       height: StyleSheet.hairlineWidth,
       backgroundColor: colors.border,
       marginLeft: 14,
     },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      minHeight: 52,
+      paddingHorizontal: 14,
+    },
     label: {
       flex: 1,
       fontSize: 15,
@@ -130,5 +134,5 @@ const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
       color: colors.textPrimary,
     },
     labelDanger: { color: colors.danger },
-    value: { fontSize: 14, color: colors.textSecondary, maxWidth: 180 },
+    value: { fontSize: 15, color: colors.textSecondary, maxWidth: 180 },
   });

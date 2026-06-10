@@ -78,7 +78,7 @@ const makeStyles = ({ colors }: Theme) =>
       backgroundColor: colors.surface,
     },
     documentError: {
-      fontSize: 14,
+      fontSize: 15,
       textAlign: 'center',
       color: colors.danger,
     },
@@ -115,5 +115,5 @@ const makeStyles = ({ colors }: Theme) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    buttonText: { fontSize: 14, fontWeight: '600', color: '#fff' },
+    buttonText: { fontSize: 15, fontWeight: '600', color: '#fff' },
   });

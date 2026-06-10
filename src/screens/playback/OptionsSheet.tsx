@@ -71,7 +71,7 @@ const makeStyles = ({ colors }: Theme) =>
       padding: 16,
       marginBottom: 10,
       borderRadius: 14,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
     label: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
   });

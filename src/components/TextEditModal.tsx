@@ -65,7 +65,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderBottomColor: colors.border,
     },
     titleInput: {
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: '600',
       padding: 0,
       color: colors.textPrimary,
@@ -73,7 +73,7 @@ const makeStyles = ({ colors }: Theme) =>
     editor: { flex: 1 },
     content: { padding: 16 },
     contentInput: {
-      fontSize: 16,
+      fontSize: 15,
       lineHeight: 24,
       minHeight: 400,
       color: colors.textPrimary,

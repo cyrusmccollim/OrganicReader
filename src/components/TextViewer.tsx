@@ -49,7 +49,7 @@ export const TextViewer = React.memo(function TextViewer({
     () => ({
       fontSize,
       lineHeight: fontSize * 1.65,
-      color: palette.text,
+      color: palette.colors.textPrimary,
       fontFamily: FONT_FAMILIES[fontStyle],
     }),
     [fontSize, fontStyle, palette],
@@ -100,7 +100,7 @@ export const TextViewer = React.memo(function TextViewer({
   return (
     <ScrollView
       ref={scrollRef}
-      style={{ backgroundColor: palette.background }}
+      style={{ backgroundColor: palette.colors.background }}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       onLayout={e => {

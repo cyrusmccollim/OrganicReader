@@ -56,7 +56,7 @@ const makeStyles = ({ colors, borderRadius }: Theme) =>
       elevation: 5,
     },
     text: {
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: '500',
       textAlign: 'center',
       color: colors.textPrimary,

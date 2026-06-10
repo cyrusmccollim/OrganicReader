@@ -8,9 +8,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
+
+export const SHEET_PADDING = 24;
 
 interface Props {
   visible: boolean;
@@ -32,18 +35,29 @@ export function BottomSheet({
   children,
 }: Props) {
   const { styles } = useThemedStyles(makeStyles);
+  const { bottom } = useSafeAreaInsets();
   const { translateY, panHandlers } = useSwipeToDismiss(onClose);
 
   return (
     <Modal
       visible={visible}
       transparent
+      // Dims the whole screen, system bars included.
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Animated.View
-          style={[styles.sheet, { maxHeight, transform: [{ translateY }] }]}
+          style={[
+            styles.sheet,
+            {
+              maxHeight,
+              paddingBottom: bottom + 16,
+              transform: [{ translateY }],
+            },
+          ]}
           {...(swipeArea === 'sheet' && panHandlers)}
           // Claim taps so they don't reach the backdrop and close the sheet.
           onStartShouldSetResponder={() => true}
@@ -62,7 +76,7 @@ export function BottomSheet({
   );
 }
 
-const makeStyles = ({ colors }: Theme) =>
+const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
     backdrop: {
       flex: 1,
@@ -73,21 +87,21 @@ const makeStyles = ({ colors }: Theme) =>
       backgroundColor: colors.surface,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
-      paddingHorizontal: 24,
-      paddingBottom: 40,
+      paddingHorizontal: SHEET_PADDING,
     },
     handleArea: { paddingTop: 14, paddingBottom: 8, alignItems: 'center' },
     handle: {
       width: 40,
       height: 4,
       borderRadius: 2,
-      backgroundColor: colors.border,
+      backgroundColor: colors.textSecondary,
+      opacity: 0.5,
     },
     title: {
-      fontSize: 18,
-      fontWeight: '800',
-      textAlign: 'center',
-      marginBottom: 20,
+      fontSize: 20,
+      fontWeight: '700',
+      marginTop: spacing.sm,
+      marginBottom: spacing.md,
       color: colors.textPrimary,
     },
   });

@@ -78,7 +78,7 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
     },
-    field: { flex: 1, backgroundColor: colors.darkerBg },
+    field: { flex: 1, backgroundColor: colors.recessed },
     count: {
       fontSize: 12,
       fontWeight: '600',
@@ -92,5 +92,5 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
-    done: { fontSize: 14, fontWeight: '700', color: colors.primary },
+    done: { fontSize: 15, fontWeight: '700', color: colors.primary },
   });

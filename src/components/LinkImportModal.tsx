@@ -76,7 +76,7 @@ export function LinkImportModal({ onSave, onClose }: Props) {
           disabled={!canFetch}
         >
           {state.kind === 'loading' ? (
-            <ActivityIndicator size="small" color={colors.darkBg} />
+            <ActivityIndicator size="small" color={colors.onPrimary} />
           ) : (
             <Text style={styles.fetchLabel}>Fetch</Text>
           )}
@@ -123,7 +123,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderRadius: 8,
       backgroundColor: colors.primary,
     },
-    fetchLabel: { fontSize: 14, fontWeight: '700', color: colors.darkBg },
+    fetchLabel: { fontSize: 15, fontWeight: '700', color: colors.onPrimary },
     error: {
       paddingHorizontal: 16,
       paddingVertical: 8,

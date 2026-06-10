@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import type { Palette } from '../theme';
 
 export type ReaderTheme = 'light' | 'dark' | 'sepia' | 'organic';
 export type ReaderFont =
@@ -32,7 +33,7 @@ export interface PlayerSettings {
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  fontSize: 18,
+  fontSize: 17,
   fontStyle: 'System',
   theme: 'organic',
 };
@@ -77,8 +78,9 @@ export const FONT_FAMILIES: Record<ReaderFont, string | undefined> =
 
 interface ReaderPalette {
   label: string;
-  background: string;
-  text: string;
+  isDark: boolean;
+  /** The page, and the controls around it. Anything omitted is the app's own colour. */
+  colors: Pick<Palette, 'background' | 'textPrimary'> & Partial<Palette>;
   /** Spoken-sentence highlight. Null means a tint of the app's accent colour. */
   highlight: string | null;
 }
@@ -86,26 +88,41 @@ interface ReaderPalette {
 export const READER_PALETTES: Record<ReaderTheme, ReaderPalette> = {
   light: {
     label: 'Light',
-    background: '#ffffff',
-    text: '#1a1a1a',
+    isDark: false,
+    colors: { background: '#ffffff', textPrimary: '#1a1a1a' },
     highlight: null,
   },
   dark: {
     label: 'Dark',
-    background: '#121212',
-    text: '#e0e0e0',
+    isDark: true,
+    colors: { background: '#121212', textPrimary: '#e0e0e0' },
     highlight: null,
   },
   sepia: {
     label: 'Sepia',
-    background: '#f4ecd8',
-    text: '#5b4636',
-    highlight: 'rgba(139, 90, 43, 0.50)',
+    isDark: false,
+    colors: {
+      background: '#f4ecd8',
+      textPrimary: '#5b4636',
+      textSecondary: '#7a644e',
+      surface: '#fbf6ea',
+      recessed: '#f0e6cf',
+      border: '#ddcfb3',
+      danger: '#b53434',
+    },
+    highlight: 'rgba(139, 90, 43, 0.28)',
   },
   organic: {
     label: 'Organic',
-    background: '#0d1a0e',
-    text: '#c4d8b4',
+    isDark: true,
+    colors: {
+      background: '#0d1a0e',
+      textPrimary: '#c4d8b4',
+      textSecondary: '#8fa585',
+      surface: '#162617',
+      recessed: '#0a150b',
+      border: '#294029',
+    },
     highlight: 'rgba(100, 200, 100, 0.40)',
   },
 };

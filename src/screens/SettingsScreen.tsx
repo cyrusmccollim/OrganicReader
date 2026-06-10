@@ -163,7 +163,7 @@ export function SettingsScreen({ onShowDeletedFiles }: Props) {
 function makeStyles(theme: Theme) {
   const { colors, spacing } = theme;
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.darkBg },
+    container: { flex: 1, backgroundColor: colors.background },
     scrollContent: { padding: spacing.lg, paddingBottom: 40 },
     headerRow: {
       alignItems: 'center',
@@ -211,7 +211,7 @@ function makeStyles(theme: Theme) {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
     },
-    goalText: { fontSize: 16, color: colors.textPrimary },
+    goalText: { fontSize: 15, color: colors.textPrimary },
     goalActive: { color: colors.primary, fontWeight: '600' },
   });
 }

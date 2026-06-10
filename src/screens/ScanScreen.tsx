@@ -167,7 +167,7 @@ function CameraUnavailable({
 function makeStyles({ colors }: Theme) {
   return StyleSheet.create({
     fill: { flex: 1 },
-    unavailable: { flex: 1, backgroundColor: colors.darkBg },
+    unavailable: { flex: 1, backgroundColor: colors.background },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -211,7 +211,7 @@ function makeStyles({ colors }: Theme) {
       textAlign: 'center',
     },
     placeholderText: {
-      fontSize: 14,
+      fontSize: 15,
       color: colors.textSecondary,
       lineHeight: 20,
       textAlign: 'center',
@@ -224,8 +224,8 @@ function makeStyles({ colors }: Theme) {
       backgroundColor: colors.primary,
     },
     permissionBtnText: {
-      fontSize: 16,
-      color: colors.darkBg,
+      fontSize: 15,
+      color: colors.onPrimary,
       fontWeight: '600',
     },
     scanArea: {

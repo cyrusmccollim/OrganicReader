@@ -64,5 +64,5 @@ const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
       paddingHorizontal: spacing.md,
       paddingVertical: 10,
     },
-    input: { flex: 1, fontSize: 14, color: colors.textPrimary, padding: 0 },
+    input: { flex: 1, fontSize: 15, color: colors.textPrimary, padding: 0 },
   });

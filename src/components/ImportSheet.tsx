@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { IMPORT_SOURCES, ImportSource } from '../config/importSources';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
@@ -23,7 +23,7 @@ export function ImportSheet({ visible, onClose, onSelect }: Props) {
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Add Document">
+    <BottomSheet visible={visible} onClose={onClose} title="Add a document">
       {IMPORT_SOURCES.map(({ id, label, Icon }, i) => (
         <TouchableOpacity
           key={id}
@@ -31,9 +31,7 @@ export function ImportSheet({ visible, onClose, onSelect }: Props) {
           onPress={() => select(id)}
           activeOpacity={0.7}
         >
-          <View style={styles.iconBox}>
-            <Icon size={20} color={theme.colors.primary} />
-          </View>
+          <Icon size={22} color={theme.colors.primary} />
           <Text style={styles.label}>{label}</Text>
         </TouchableOpacity>
       ))}
@@ -41,25 +39,17 @@ export function ImportSheet({ visible, onClose, onSelect }: Props) {
   );
 }
 
-const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
+const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      paddingVertical: 13,
+      minHeight: 52,
     },
     separated: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
-    },
-    iconBox: {
-      width: 42,
-      height: 42,
-      borderRadius: borderRadius.sm,
-      backgroundColor: colors.darkBg,
-      justifyContent: 'center',
-      alignItems: 'center',
     },
     label: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
   });

@@ -79,11 +79,11 @@ export function PlayerPanel({
           activeOpacity={0.85}
         >
           {isBusy ? (
-            <ActivityIndicator size="small" color={colors.darkBg} />
+            <ActivityIndicator size="small" color={colors.onPrimary} />
           ) : isPlaying ? (
-            <PauseIcon size={28} color={colors.darkBg} />
+            <PauseIcon size={28} color={colors.onPrimary} />
           ) : (
-            <PlayIcon size={28} color={colors.darkBg} />
+            <PlayIcon size={28} color={colors.onPrimary} />
           )}
         </TouchableOpacity>
         <TouchableOpacity
@@ -147,5 +147,5 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       shadowRadius: 10,
       elevation: 8,
     },
-    speed: { fontSize: 13, fontWeight: '800', color: colors.textPrimary },
+    speed: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
   });

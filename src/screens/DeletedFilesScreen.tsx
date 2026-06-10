@@ -108,7 +108,7 @@ export function DeletedFilesScreen({ onBack }: Props) {
 
       <Dialog
         visible={confirmingEmpty}
-        dangerIcon={Delete01Icon}
+        destructive
         title="Empty Trash?"
         message={`All ${count} file${
           count === 1 ? '' : 's'
@@ -132,11 +132,11 @@ function Divider() {
 function makeStyles(theme: Theme) {
   const { colors, spacing, borderRadius } = theme;
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.darkBg },
+    container: { flex: 1, backgroundColor: colors.background },
     header: { paddingHorizontal: spacing.lg },
     restore: { backgroundColor: `${colors.primary}18` },
     delete: { backgroundColor: `${colors.danger}18` },
-    emptyTrashBtn: { fontSize: 14, fontWeight: '600', color: colors.danger },
+    emptyTrashBtn: { fontSize: 15, fontWeight: '600', color: colors.danger },
     hintText: {
       fontSize: 12,
       color: colors.textSecondary,
@@ -165,7 +165,7 @@ function makeStyles(theme: Theme) {
     },
     thumbnailEmoji: { fontSize: 24 },
     fileInfo: { flex: 1, gap: 4 },
-    fileName: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+    fileName: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
     fileMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     typeBadge: {
       paddingHorizontal: 6,
@@ -173,8 +173,8 @@ function makeStyles(theme: Theme) {
       borderRadius: 4,
       backgroundColor: colors.surface,
     },
-    typeText: { fontSize: 10, fontWeight: '700', color: colors.textSecondary },
-    deletedDate: { fontSize: 11, color: colors.textSecondary },
+    typeText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+    deletedDate: { fontSize: 12, color: colors.textSecondary },
     actions: { flexDirection: 'row', gap: 8 },
     actionBtn: {
       width: 36,
@@ -196,12 +196,12 @@ function makeStyles(theme: Theme) {
       gap: spacing.md,
     },
     emptyTitle: {
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: '700',
       color: colors.textSecondary,
     },
     emptySubtext: {
-      fontSize: 14,
+      fontSize: 15,
       color: colors.textSecondary,
       textAlign: 'center',
       lineHeight: 21,

@@ -8,14 +8,14 @@ interface ThemeSettings {
   accent: AccentColor;
 }
 
-interface ThemeContextType extends ThemeSettings {
+export interface ThemeContextType extends ThemeSettings {
   theme: Theme;
   updateTheme: (patch: Partial<ThemeSettings>) => void;
 }
 
 const DEFAULTS: ThemeSettings = { isDark: true, accent: ACCENT_COLORS[0] };
 
-const ThemeContext = createContext<ThemeContextType>(null!);
+export const ThemeContext = createContext<ThemeContextType>(null!);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [settings, updateTheme] = usePersistedState(
@@ -23,14 +23,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     DEFAULTS,
   );
 
-  const value = useMemo(
-    () => ({
-      ...settings,
-      theme: buildTheme(settings.isDark, settings.accent),
+  const value = useMemo(() => {
+    // Looked up by id, because the stored copy may predate a change of shade.
+    const accent =
+      ACCENT_COLORS.find(({ id }) => id === settings.accent.id) ??
+      DEFAULTS.accent;
+    return {
+      isDark: settings.isDark,
+      accent,
+      theme: buildTheme(settings.isDark, accent),
       updateTheme,
-    }),
-    [settings, updateTheme],
-  );
+    };
+  }, [settings, updateTheme]);
 
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

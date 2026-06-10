@@ -15,7 +15,7 @@ export const IMPORT_SOURCES: {
   shortLabel: string;
   Icon: Icon;
 }[] = [
-  { id: 'files', label: 'Files', shortLabel: 'Files', Icon: Folder01Icon },
+  { id: 'files', label: 'Choose a file', shortLabel: 'Files', Icon: Folder01Icon },
   {
     id: 'text',
     label: 'Type or paste text',
@@ -23,6 +23,6 @@ export const IMPORT_SOURCES: {
     Icon: Edit02Icon,
   },
   { id: 'link', label: 'Paste a link', shortLabel: 'Link', Icon: Link02Icon },
-  { id: 'photos', label: 'Photos', shortLabel: 'Photos', Icon: Image01Icon },
-  { id: 'scan', label: 'Scan', shortLabel: 'Scan', Icon: Camera01Icon },
+  { id: 'photos', label: 'Read text from a photo', shortLabel: 'Photos', Icon: Image01Icon },
+  { id: 'scan', label: 'Scan with the camera', shortLabel: 'Scan', Icon: Camera01Icon },
 ];

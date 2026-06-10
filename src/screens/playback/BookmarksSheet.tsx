@@ -78,7 +78,7 @@ const makeStyles = ({ colors }: Theme) =>
       color: colors.textSecondary,
     },
     empty: { alignItems: 'center', paddingVertical: 40, gap: 10 },
-    emptyText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+    emptyText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -93,5 +93,5 @@ const makeStyles = ({ colors }: Theme) =>
       marginBottom: 2,
       color: colors.textPrimary,
     },
-    date: { fontSize: 11, color: colors.textSecondary },
+    date: { fontSize: 12, color: colors.textSecondary },
   });

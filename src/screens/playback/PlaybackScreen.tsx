@@ -254,7 +254,7 @@ export function PlaybackScreen({
 
 const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.darkBg },
+    container: { flex: 1, backgroundColor: colors.background },
     toolbar: {
       flexDirection: 'row',
       alignItems: 'center',

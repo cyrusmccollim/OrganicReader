@@ -90,7 +90,7 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
                       styles.streakDayLabel,
                       {
                         color: active
-                          ? theme.colors.darkBg
+                          ? theme.colors.background
                           : theme.colors.textSecondary,
                       },
                     ]}
@@ -116,10 +116,10 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
           <View
             style={[
               styles.statMini,
-              { borderLeftColor: theme.colors.primaryLight },
+              { borderLeftColor: theme.colors.primary },
             ]}
           >
-            <BookOpen01Icon size={16} color={theme.colors.primaryLight} />
+            <BookOpen01Icon size={16} color={theme.colors.primary} />
             <Text style={styles.statMiniValue}>{files.length}</Text>
             <Text style={styles.statMiniLabel}>Documents</Text>
           </View>
@@ -176,7 +176,7 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
               ]}
             >
               <Text
-                style={[styles.continueBtnText, { color: theme.colors.darkBg }]}
+                style={[styles.continueBtnText, { color: theme.colors.onPrimary }]}
               >
                 Read
               </Text>
@@ -198,7 +198,7 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
             <View
               style={[
                 styles.importIconBg,
-                { backgroundColor: theme.colors.darkerBg },
+                { backgroundColor: theme.colors.recessed },
               ]}
             >
               <Icon size={24} color={theme.colors.primary} />
@@ -214,7 +214,7 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
 function makeStyles(theme: Theme) {
   const { colors, spacing, borderRadius } = theme;
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.darkBg },
+    container: { flex: 1, backgroundColor: colors.background },
     content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
     headerRow: {
       flexDirection: 'row',
@@ -239,9 +239,9 @@ function makeStyles(theme: Theme) {
       gap: 4,
     },
     streakTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    streakCount: { fontSize: 22, fontWeight: '800', color: colors.primary },
+    streakCount: { fontSize: 24, fontWeight: '700', color: colors.primary },
     streakLabel: {
-      fontSize: 11,
+      fontSize: 12,
       color: colors.textSecondary,
       fontWeight: '600',
     },
@@ -257,7 +257,7 @@ function makeStyles(theme: Theme) {
       justifyContent: 'center',
       alignItems: 'center',
     },
-    streakDayLabel: { fontSize: 8, fontWeight: '700' },
+    streakDayLabel: { fontSize: 12, fontWeight: '700' },
     statsCol: { gap: spacing.md, justifyContent: 'space-between' },
     statMini: {
       flex: 1,
@@ -271,11 +271,11 @@ function makeStyles(theme: Theme) {
       gap: spacing.sm,
     },
     statMiniValue: {
-      fontSize: 16,
+      fontSize: 15,
       fontWeight: '700',
       color: colors.textPrimary,
     },
-    statMiniLabel: { fontSize: 10, color: colors.textSecondary },
+    statMiniLabel: { fontSize: 12, color: colors.textSecondary },
     sectionTitle: {
       fontSize: 13,
       fontWeight: '700',
@@ -299,14 +299,14 @@ function makeStyles(theme: Theme) {
       width: 56,
       height: 56,
       borderRadius: borderRadius.sm,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
       justifyContent: 'center',
       alignItems: 'center',
     },
     continueEmoji: { fontSize: 28 },
     continueInfo: { flex: 1, gap: 3 },
     continueTitle: {
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: '700',
       color: colors.textPrimary,
     },
@@ -324,9 +324,9 @@ function makeStyles(theme: Theme) {
       justifyContent: 'space-between',
       alignItems: 'center',
     },
-    continueProgress: { fontSize: 11, color: colors.textSecondary },
+    continueProgress: { fontSize: 12, color: colors.textSecondary },
     lastReadTime: {
-      fontSize: 10,
+      fontSize: 12,
       color: colors.textSecondary,
       fontWeight: '600',
     },
@@ -356,7 +356,7 @@ function makeStyles(theme: Theme) {
       alignItems: 'center',
     },
     importLabel: {
-      fontSize: 11,
+      fontSize: 12,
       color: colors.textPrimary,
       fontWeight: '600',
       textAlign: 'center',

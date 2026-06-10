@@ -147,11 +147,11 @@ function AppContent() {
 
   return (
     <SafeAreaView
-      style={[styles.fill, { backgroundColor: theme.colors.darkBg }]}
+      style={[styles.fill, { backgroundColor: theme.colors.background }]}
     >
       <StatusBar
         barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={theme.colors.darkBg}
+        backgroundColor={theme.colors.background}
       />
       <View style={styles.fill}>{renderScreen()}</View>
       {!parentTab && (

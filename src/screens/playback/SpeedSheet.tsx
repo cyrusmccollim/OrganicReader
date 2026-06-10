@@ -83,7 +83,7 @@ const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     value: {
       fontSize: 48,
-      fontWeight: '900',
+      fontWeight: '700',
       letterSpacing: -1,
       textAlign: 'center',
       marginBottom: 8,
@@ -96,14 +96,14 @@ const makeStyles = ({ colors }: Theme) =>
       borderRadius: 22,
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
       justifyContent: 'center',
       alignItems: 'center',
     },
     buttonLabel: {
-      fontSize: 22,
+      fontSize: 24,
       lineHeight: 26,
-      fontWeight: '800',
+      fontWeight: '700',
       color: colors.textPrimary,
     },
     buttonDisabled: { color: colors.textSecondary },
@@ -112,7 +112,7 @@ const makeStyles = ({ colors }: Theme) =>
       height: 6,
       borderRadius: 3,
       overflow: 'hidden',
-      backgroundColor: colors.darkerBg,
+      backgroundColor: colors.recessed,
     },
     fill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
     thumb: {
@@ -136,7 +136,7 @@ const makeStyles = ({ colors }: Theme) =>
       paddingHorizontal: 56,
     },
     rangeLabel: {
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: '700',
       color: colors.textSecondary,
     },
