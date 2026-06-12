@@ -64,7 +64,9 @@ export function Dialog({
               ]}
               onPress={onConfirm}
             >
-              <Text style={destructive ? styles.dangerText : styles.confirmText}>
+              <Text
+                style={destructive ? styles.dangerText : styles.confirmText}
+              >
                 {confirmLabel}
               </Text>
             </TouchableOpacity>

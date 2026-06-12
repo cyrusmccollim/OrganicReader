@@ -73,8 +73,6 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       borderRadius: 3,
       borderTopRightRadius: 6,
       borderBottomRightRadius: 6,
-      borderLeftWidth: 4,
-      borderLeftColor: `${colors.primary}55`,
       backgroundColor: `${colors.primary}26`,
       justifyContent: 'center',
       alignItems: 'center',

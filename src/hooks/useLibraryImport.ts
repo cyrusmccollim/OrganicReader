@@ -17,13 +17,6 @@ const PICKABLE_TYPES = [
   'application/epub+zip',
 ];
 
-const THUMBNAILS: Record<DocumentType, string> = {
-  PDF: '📄',
-  DOCX: '📝',
-  EPUB: '📖',
-  TXT: '📃',
-};
-
 export function resolveDocumentType(name: string, mime: string): DocumentType {
   const extension = name.split('.').pop()?.toLowerCase();
   if (extension === 'pdf' || mime.includes('pdf')) return 'PDF';
@@ -52,7 +45,7 @@ async function pickDocument() {
 
 /** Adds documents to the library. Both functions resolve to the new library entry. */
 export function useLibraryImport() {
-  const { addFile, files } = useLibrary();
+  const { addFile } = useLibrary();
 
   const addDocument = (
     name: string,
@@ -63,8 +56,7 @@ export function useLibraryImport() {
       id: createId(),
       name,
       type,
-      thumbnail: THUMBNAILS[type],
-      dateAdded: `#${files.length + 1}`,
+      dateAdded: new Date().toISOString(),
       progress: 0,
       bookmarks: [],
       uri,

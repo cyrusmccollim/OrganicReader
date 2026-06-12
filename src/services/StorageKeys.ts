@@ -6,6 +6,7 @@
 export const StorageKeys = {
   LIBRARY: '@organicreader/library/v1',
   DELETED_LIBRARY: '@organicreader/deleted/v1',
+  READING_DAYS: '@organicreader/reading-days/v1',
   SETTINGS: '@organicreader/settings/v1',
   APPEARANCE: '@organicreader/playback/appearance/v2',
   AUTO_SKIP: '@organicreader/playback/autoskip/v1',

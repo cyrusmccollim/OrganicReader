@@ -11,8 +11,7 @@ export interface LibraryFile {
   id: string;
   name: string;
   type: DocumentType;
-  thumbnail: string;
-  dateAdded: string;
+  dateAdded?: string; // ISO string; unknown for files from early versions
   lastOpenedAt?: string; // ISO string
   progress: number;
   bookmarks: Bookmark[];
@@ -20,5 +19,5 @@ export interface LibraryFile {
 }
 
 export interface DeletedFile extends LibraryFile {
-  deletedAt: string;
+  deletedAt: string; // as displayed
 }

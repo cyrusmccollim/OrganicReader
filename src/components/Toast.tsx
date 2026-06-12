@@ -49,6 +49,8 @@ const makeStyles = ({ colors, borderRadius }: Theme) =>
       paddingHorizontal: 16,
       borderRadius: borderRadius.md,
       backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.15,

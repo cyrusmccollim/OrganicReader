@@ -11,7 +11,7 @@ import { useThemedStyles } from '../ThemeContext';
 import { Theme } from '../theme';
 import { LibraryFile } from '../types';
 import { useLibrary } from '../context/LibraryContext';
-import { formatLastOpened } from '../utils/formatDate';
+import { formatTimeAgo } from '../utils/formatDate';
 import {
   calculateReadingTime,
   calculateStreak,
@@ -137,7 +137,7 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
           >
             <View style={styles.continueThumbnail}>
               <Text style={styles.continueEmoji}>
-                {continueReading.thumbnail}
+                {continueReading.type}
               </Text>
             </View>
             <View style={styles.continueInfo}>
@@ -165,7 +165,8 @@ export function HomeScreen({ onOpenFile, onImport }: Props) {
                   {Math.round(continueReading.progress * 100)}% complete
                 </Text>
                 <Text style={styles.lastReadTime}>
-                  {formatLastOpened(continueReading.lastOpenedAt)}
+                  {continueReading.lastOpenedAt &&
+                    formatTimeAgo(continueReading.lastOpenedAt)}
                 </Text>
               </View>
             </View>
@@ -303,7 +304,7 @@ function makeStyles(theme: Theme) {
       justifyContent: 'center',
       alignItems: 'center',
     },
-    continueEmoji: { fontSize: 28 },
+    continueEmoji: { fontSize: 13, color: colors.textSecondary },
     continueInfo: { flex: 1, gap: 3 },
     continueTitle: {
       fontSize: 15,

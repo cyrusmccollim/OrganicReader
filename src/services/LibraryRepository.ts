@@ -1,6 +1,7 @@
 /** Local storage for the document library: metadata in AsyncStorage, contents on disk. */
 import RNFS from 'react-native-fs';
 import { DeletedFile, LibraryFile } from '../types';
+import { dayKey } from '../utils/formatDate';
 import { pathToUri, uriToPath } from '../utils/fileUri';
 import { loadJson, saveJson } from './jsonStore';
 import { StorageKeys } from './StorageKeys';
@@ -8,6 +9,8 @@ import { StorageKeys } from './StorageKeys';
 export interface Library {
   files: LibraryFile[];
   deletedFiles: DeletedFile[];
+  /** Every day anything was read, as day keys. */
+  readingDays: string[];
 }
 
 const DOCS_DIR = `${RNFS.DocumentDirectoryPath}/OrganicReader/documents`;
@@ -69,26 +72,40 @@ async function isOnDisk({ uri }: LibraryFile): Promise<boolean> {
 }
 
 export async function loadLibrary(): Promise<Library> {
-  const [storedFiles, storedDeleted] = await Promise.all([
+  const [storedFiles, storedDeleted, storedDays] = await Promise.all([
     loadJson<LibraryFile[]>(StorageKeys.LIBRARY),
     loadJson<DeletedFile[]>(StorageKeys.DELETED_LIBRARY),
+    loadJson<string[]>(StorageKeys.READING_DAYS),
   ]);
 
   const files = (storedFiles ?? []).map(file => ({
     ...reanchor(file),
-    bookmarks: file.bookmarks ?? [], // absent in data from early versions
+    // Early versions had no bookmarks, and stored a number like "#3" as the date.
+    bookmarks: file.bookmarks ?? [],
+    dateAdded: file.dateAdded?.startsWith('#') ? undefined : file.dateAdded,
   }));
   const present = await Promise.all(files.map(isOnDisk));
 
   return {
     files: files.filter((_, i) => present[i]),
     deletedFiles: (storedDeleted ?? []).map(reanchor),
+    // Until days were recorded, each file's last opening is all that is known.
+    readingDays:
+      storedDays ??
+      files.flatMap(({ lastOpenedAt }) =>
+        lastOpenedAt ? [dayKey(new Date(lastOpenedAt))] : [],
+      ),
   };
 }
 
-export function saveLibrary({ files, deletedFiles }: Library): Promise<void> {
+export function saveLibrary({
+  files,
+  deletedFiles,
+  readingDays,
+}: Library): Promise<void> {
   return saveJson({
     [StorageKeys.LIBRARY]: files,
     [StorageKeys.DELETED_LIBRARY]: deletedFiles,
+    [StorageKeys.READING_DAYS]: readingDays,
   });
 }

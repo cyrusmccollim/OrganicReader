@@ -15,8 +15,7 @@ const makeFile = (
   id,
   name: id,
   type: 'TXT',
-  thumbnail: '',
-  dateAdded: '#1',
+  dateAdded: '#1', // as early versions stored it
   progress: 0,
   bookmarks: [],
   uri,
@@ -90,6 +89,28 @@ it('keeps trashed contents until they are permanently deleted', async () => {
   await act(() => library.emptyTrash());
   expect([...disk.keys()]).toEqual([`${DOCS}/a.txt`]);
   expect(library.deletedFiles).toEqual([]);
+});
+
+it('drops dates that early versions stored as numbers', async () => {
+  await mount([makeFile('a')]);
+  expect(library.files[0].dateAdded).toBeUndefined();
+});
+
+it('counts a day of reading once, and keeps it when the file is reopened later', async () => {
+  jest.useFakeTimers({
+    now: new Date(2026, 0, 5, 12),
+    doNotFake: ['nextTick'],
+  });
+  await mount([makeFile('a')]);
+  await act(async () => {
+    library.markOpened('a');
+    library.updateProgress('a', 0.1);
+  });
+  jest.setSystemTime(new Date(2026, 0, 6, 12));
+  await act(async () => library.markOpened('a'));
+  expect(library.readingDays).toEqual(['2026-01-05', '2026-01-06']);
+  expect(await saved(StorageKeys.READING_DAYS)).toEqual(library.readingDays);
+  jest.useRealTimers();
 });
 
 it('adds and removes bookmarks', async () => {

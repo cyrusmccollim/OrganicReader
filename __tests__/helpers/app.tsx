@@ -40,7 +40,6 @@ export async function launch({
         id: 'book',
         name: 'My Book',
         type,
-        thumbnail: '',
         dateAdded: '#1',
         progress,
         uri: `file://${DOCS}/1.txt`,

@@ -14,6 +14,7 @@ import {
   saveLibrary,
 } from '../services/LibraryRepository';
 import { Bookmark, DeletedFile, LibraryFile } from '../types';
+import { dayKey, formatDay } from '../utils/formatDate';
 import { createId } from '../utils/id';
 
 interface LibraryContextType extends Library {
@@ -37,15 +38,11 @@ interface LibraryContextType extends Library {
 
 const LibraryContext = createContext<LibraryContextType>(null!);
 
-const EMPTY_LIBRARY: Library = { files: [], deletedFiles: [] };
-
-function formatDeletedAt(date: Date): string {
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
+const EMPTY_LIBRARY: Library = {
+  files: [],
+  deletedFiles: [],
+  readingDays: [],
+};
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [library, setLibrary] = useState(EMPTY_LIBRARY);
@@ -70,15 +67,18 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       commit(current => ({
         files: [...current.files, ...stored.files],
         deletedFiles: [...current.deletedFiles, ...stored.deletedFiles],
+        readingDays: [
+          ...new Set([...stored.readingDays, ...current.readingDays]),
+        ],
       }));
     });
   }, [commit]);
 
   const actions = useMemo(() => {
     const editFile = (id: string, edit: (file: LibraryFile) => LibraryFile) =>
-      commit(({ files, deletedFiles }) => ({
-        files: files.map(file => (file.id === id ? edit(file) : file)),
-        deletedFiles,
+      commit(current => ({
+        ...current,
+        files: current.files.map(file => (file.id === id ? edit(file) : file)),
       }));
 
     const updateFile = (id: string, patch: Partial<LibraryFile>) =>
@@ -86,16 +86,25 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
     const now = () => new Date().toISOString();
 
+    const read = (id: string, patch: Partial<LibraryFile>) => {
+      const today = dayKey(new Date());
+      commit(current => ({
+        ...current,
+        files: current.files.map(file =>
+          file.id === id ? { ...file, ...patch, lastOpenedAt: now() } : file,
+        ),
+        readingDays: current.readingDays.includes(today)
+          ? current.readingDays
+          : [...current.readingDays, today],
+      }));
+    };
+
     return {
       updateFile,
       addFile: (file: LibraryFile) =>
-        commit(({ files, deletedFiles }) => ({
-          files: [file, ...files],
-          deletedFiles,
-        })),
-      updateProgress: (id: string, progress: number) =>
-        updateFile(id, { progress, lastOpenedAt: now() }),
-      markOpened: (id: string) => updateFile(id, { lastOpenedAt: now() }),
+        commit(current => ({ ...current, files: [file, ...current.files] })),
+      updateProgress: (id: string, progress: number) => read(id, { progress }),
+      markOpened: (id: string) => read(id, {}),
       addBookmark: (
         id: string,
         bookmark: Pick<Bookmark, 'label' | 'progress'>,
@@ -113,28 +122,30 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           bookmarks: file.bookmarks.filter(({ id }) => id !== bookmarkId),
         })),
       softDeleteFile: (file: LibraryFile) =>
-        commit(({ files, deletedFiles }) => ({
-          files: files.filter(({ id }) => id !== file.id),
+        commit(current => ({
+          ...current,
+          files: current.files.filter(({ id }) => id !== file.id),
           deletedFiles: [
-            { ...file, deletedAt: formatDeletedAt(new Date()) },
-            ...deletedFiles,
+            { ...file, deletedAt: formatDay(now()) },
+            ...current.deletedFiles,
           ],
         })),
       restoreFile: ({ deletedAt: _deletedAt, ...file }: DeletedFile) =>
-        commit(({ files, deletedFiles }) => ({
-          files: [file, ...files],
-          deletedFiles: deletedFiles.filter(({ id }) => id !== file.id),
+        commit(current => ({
+          ...current,
+          files: [file, ...current.files],
+          deletedFiles: current.deletedFiles.filter(({ id }) => id !== file.id),
         })),
       permanentDeleteFile: async (file: DeletedFile) => {
-        commit(({ files, deletedFiles }) => ({
-          files,
-          deletedFiles: deletedFiles.filter(({ id }) => id !== file.id),
+        commit(current => ({
+          ...current,
+          deletedFiles: current.deletedFiles.filter(({ id }) => id !== file.id),
         }));
         await deleteFromDisk([file]);
       },
       emptyTrash: async () => {
         const trashed = latest.current.deletedFiles;
-        commit(({ files }) => ({ files, deletedFiles: [] }));
+        commit(current => ({ ...current, deletedFiles: [] }));
         await deleteFromDisk(trashed);
       },
     };
