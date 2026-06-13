@@ -3,7 +3,7 @@ export const ACCENT_COLORS = [
   { id: 'forest', name: 'Forest', value: '#6bb584', onLight: '#3a734d' },
   { id: 'ocean', name: 'Ocean', value: '#5599bb', onLight: '#376e8a' },
   { id: 'dusk', name: 'Dusk', value: '#c4845a', onLight: '#955b35' },
-  { id: 'lavender', name: 'Lavender', value: '#8b7ec8', onLight: '#6b5ab9' },
+  { id: 'lavender', name: 'Lavender', value: '#9185cc', onLight: '#6b5ab9' },
   { id: 'rose', name: 'Rose', value: '#c87e8a', onLight: '#ab4959' },
   { id: 'amber', name: 'Amber', value: '#c4a052', onLight: '#7f652b' },
 ] as const;
@@ -31,7 +31,7 @@ const LIGHT: Palette = {
   textPrimary: '#1a1a1a',
   textSecondary: '#606060',
   border: '#dedede',
-  danger: '#c23b3b',
+  danger: '#b53434',
   onPrimary: '#ffffff',
 };
 

@@ -1,12 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, StatusBar, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { LinkImportModal } from './src/components/LinkImportModal';
 import { NavigationBar, Tab } from './src/components/NavigationBar';
 import { TextEditModal } from './src/components/TextEditModal';
 import type { ImportSource } from './src/config/importSources';
 import { LibraryProvider } from './src/context/LibraryContext';
 import { ReaderSettingsProvider } from './src/context/ReaderSettingsContext';
+import { ReaderTheme } from './src/context/ReaderTheme';
 import { TTSProvider } from './src/context/TTSContext';
 import { useLibraryImport } from './src/hooks/useLibraryImport';
 import { DeletedFilesScreen } from './src/screens/DeletedFilesScreen';
@@ -23,12 +28,9 @@ type Route =
   | { name: Tab | 'deletedFiles' | 'scan' }
   | { name: 'playback'; file: LibraryFile };
 
-/** Where "back" leads. Screens not listed are tabs, which show the navigation bar. */
-const PARENT_TAB: Partial<Record<Route['name'], Tab>> = {
-  playback: 'library',
-  deletedFiles: 'settings',
-  scan: 'home',
-};
+/** Tabs show the navigation bar. Every other screen leads back to the last tab. */
+const TABS: Tab[] = ['home', 'library', 'settings'];
+const asTab = (name: Route['name']) => TABS.find(tab => tab === name);
 
 /** The import currently covering the screen. */
 type Import =
@@ -36,26 +38,27 @@ type Import =
   | { kind: 'text'; heading: string; title: string; content: string };
 
 function AppContent() {
-  const { theme } = useTheme();
   const { importDocument, importText } = useLibraryImport();
   const [route, setRoute] = useState<Route>({ name: 'home' });
   const [activeImport, setActiveImport] = useState<Import | null>(null);
   const scanCount = useRef(0);
 
-  const parentTab = PARENT_TAB[route.name];
-  const goBack = () => setRoute({ name: parentTab ?? 'home' });
+  const tab = asTab(route.name);
+  const lastTab = useRef<Tab>('home');
+  if (tab) lastTab.current = tab;
+  const goBack = () => setRoute({ name: lastTab.current });
 
   useEffect(() => {
-    if (!parentTab) return;
+    if (tab) return;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        setRoute({ name: parentTab });
+        setRoute({ name: lastTab.current });
         return true;
       },
     );
     return () => subscription.remove();
-  }, [parentTab]);
+  }, [tab]);
 
   const openFile = (file: LibraryFile) => setRoute({ name: 'playback', file });
 
@@ -63,7 +66,7 @@ function AppContent() {
   const reviewText = (label: string, content: string) =>
     setActiveImport({
       kind: 'text',
-      heading: 'Edit',
+      heading: 'Check the text',
       title: `${label} ${++scanCount.current}`,
       content,
     });
@@ -77,11 +80,11 @@ function AppContent() {
       }
       case 'photos': {
         const text = await pickPhotoText();
-        if (text) reviewText('Photo Import', text);
+        if (text) reviewText('Photo', text);
         else if (text === '') {
           Alert.alert(
-            'No Text Found',
-            'Could not detect any text in the selected photo.',
+            'No text found',
+            'That photo doesn’t seem to contain any readable text.',
           );
         }
         break;
@@ -89,7 +92,7 @@ function AppContent() {
       case 'text':
         setActiveImport({
           kind: 'text',
-          heading: 'New Text',
+          heading: 'New text',
           title: '',
           content: '',
         });
@@ -105,7 +108,10 @@ function AppContent() {
 
   const handleImport = (source: ImportSource) => {
     importFrom(source).catch(e =>
-      Alert.alert('Import Error', e instanceof Error ? e.message : String(e)),
+      Alert.alert(
+        'Couldn’t add that',
+        e instanceof Error ? e.message : String(e),
+      ),
     );
   };
 
@@ -146,21 +152,20 @@ function AppContent() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.fill, { backgroundColor: theme.colors.background }]}
-    >
-      <StatusBar
-        barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={theme.colors.background}
-      />
-      <View style={styles.fill}>{renderScreen()}</View>
-      {!parentTab && (
-        <NavigationBar
-          current={route.name}
-          onNavigate={name => setRoute({ name })}
-          onImport={handleImport}
-        />
-      )}
+    <ReaderTheme active={route.name === 'playback'}>
+      <Shell
+        navigation={
+          tab && (
+            <NavigationBar
+              current={tab}
+              onNavigate={name => setRoute({ name })}
+              onImport={handleImport}
+            />
+          )
+        }
+      >
+        {renderScreen()}
+      </Shell>
 
       {activeImport?.kind === 'text' && (
         <TextEditModal
@@ -177,6 +182,30 @@ function AppContent() {
           onClose={() => setActiveImport(null)}
         />
       )}
+    </ReaderTheme>
+  );
+}
+
+function Shell({
+  navigation,
+  children,
+}: {
+  /** Reaches the bottom of the screen, so it handles the inset there itself. */
+  navigation?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { theme } = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[styles.fill, { backgroundColor: theme.colors.background }]}
+    >
+      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+      <View style={[styles.fill, !navigation && { paddingBottom: bottom }]}>
+        {children}
+      </View>
+      {navigation}
     </SafeAreaView>
   );
 }

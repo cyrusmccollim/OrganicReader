@@ -19,18 +19,21 @@ beforeEach(() => {
 
 it('opens every tab', async () => {
   await launch();
-  expect(isShown('Continue Reading')).toBe(true);
+  expect(isShown('Continue reading')).toBe(true);
+  expect(isShown('Chat')).toBe(false);
   await press('Library');
-  expect(isShown('1 documents')).toBe(true);
+  expect(isShown('1 document')).toBe(true);
   await press('Settings');
-  expect(isShown('Accent Color')).toBe(true);
-  await press('Deleted Files');
-  expect(isShown('No Deleted Files')).toBe(true);
+  expect(isShown('Dark mode')).toBe(true);
+  await press('Deleted files');
+  expect(isShown('Delete all')).toBe(false);
+  await press('Back');
+  expect(isShown('Dark mode')).toBe(true);
 });
 
 describe('editing', () => {
   async function edit(content: string) {
-    await press('Read');
+    await press('My Book');
     await press('Options');
     await press('Edit');
     const input = root()
@@ -56,6 +59,6 @@ describe('editing', () => {
     expect(files.get(`${DOCS}/1.txt`)).toBe(TEXT);
     expect([...files.values()]).toContain('Edited copy.');
     await press('Close');
-    expect(isShown('2 documents')).toBe(true);
+    expect(isShown('2 documents, 0 finished')).toBe(true);
   });
 });

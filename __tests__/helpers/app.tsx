@@ -41,6 +41,7 @@ export async function launch({
         name: 'My Book',
         type,
         dateAdded: '#1',
+        lastOpenedAt: '2026-01-01T12:00:00.000Z',
         progress,
         uri: `file://${DOCS}/1.txt`,
       },

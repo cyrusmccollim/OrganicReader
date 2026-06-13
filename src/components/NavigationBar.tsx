@@ -16,8 +16,7 @@ import { ImportSheet } from './ImportSheet';
 export type Tab = 'home' | 'library' | 'settings';
 
 interface Props {
-  /** The visible screen; no tab is highlighted when it isn't one. */
-  current: string;
+  current: Tab;
   onNavigate: (tab: Tab) => void;
   onImport: (source: ImportSource) => void;
 }
@@ -33,7 +32,13 @@ export function NavigationBar({ current, onNavigate, onImport }: Props) {
     return (
       <TouchableOpacity style={styles.tab} onPress={() => onNavigate(tab)}>
         <TabIcon size={24} color={color} />
-        <Text style={[styles.tabLabel, { color }]}>{label}</Text>
+        <Text
+          style={[styles.tabLabel, { color }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+        >
+          {label}
+        </Text>
       </TouchableOpacity>
     );
   };

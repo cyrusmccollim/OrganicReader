@@ -22,7 +22,7 @@ beforeEach(() => {
 
 it('reads a document aloud, saves progress, and starts over when finished', async () => {
   await launch();
-  await press('Read');
+  await press('My Book');
   await press('Play');
   expect(spoken[0]).toBe('Number zero.');
 
@@ -39,7 +39,7 @@ it('reads a document aloud, saves progress, and starts over when finished', asyn
 
 it('finishes when resumed after the last clip has ended', async () => {
   await launch({ progress: 40 / TEXT.length });
-  await press('Read');
+  await press('My Book');
   await press('Play');
   await press('Pause');
   await finishClip();
@@ -51,7 +51,7 @@ it('finishes when resumed after the last clip has ended', async () => {
 
 it('resumes from the saved position', async () => {
   await launch({ progress: 25 / TEXT.length });
-  await press('Read');
+  await press('My Book');
   await press('Play');
   expect(spoken[0]).toBe('Number two.');
 });
@@ -81,7 +81,7 @@ it('downloads a missing voice once, however often progress is reported', async (
   });
 
   await launch();
-  await press('Read');
+  await press('My Book');
   for (const bytesWritten of [10, 20, 50]) {
     await act(async () => report({ bytesWritten, contentLength: 100 }));
     await flush();
