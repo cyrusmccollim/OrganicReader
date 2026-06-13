@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,7 +22,10 @@ import { useThemedStyles } from '../../ThemeContext';
 import { clamp } from '../../utils/clamp';
 
 const READER_THEMES = Object.keys(READER_PALETTES) as ReaderTheme[];
-const FONTS = Object.keys(FONT_FAMILIES) as ReaderFont[];
+const FONTS = (Object.keys(FONT_FAMILIES) as ReaderFont[]).filter(
+  // On Android the system font is the default sans-serif, so one of them is enough.
+  font => Platform.OS !== 'android' || font !== 'Sans',
+);
 
 interface Props {
   visible: boolean;
@@ -41,7 +45,7 @@ export function AppearanceSheet({ visible, onClose }: Props) {
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Appearance">
       <ScrollView showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionLabel}>Theme</Text>
+        <Text style={styles.sectionLabel}>Page</Text>
         <View style={styles.themes}>
           {READER_THEMES.map(id => {
             const { label, colors } = READER_PALETTES[id];
@@ -55,7 +59,9 @@ export function AppearanceSheet({ visible, onClose }: Props) {
                 ]}
                 onPress={() => updateAppearance({ theme: id })}
               >
-                <Text style={[styles.themeLabel, { color: colors.textPrimary }]}>
+                <Text
+                  style={[styles.themeLabel, { color: colors.textPrimary }]}
+                >
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -63,7 +69,7 @@ export function AppearanceSheet({ visible, onClose }: Props) {
           })}
         </View>
 
-        <Text style={styles.sectionLabel}>Text Size</Text>
+        <Text style={styles.sectionLabel}>Text size</Text>
         <View style={styles.sizeRow}>
           <TouchableOpacity
             accessibilityLabel="Smaller text"
@@ -84,7 +90,7 @@ export function AppearanceSheet({ visible, onClose }: Props) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.sectionLabel}>Typography</Text>
+        <Text style={styles.sectionLabel}>Font</Text>
         <View style={styles.fonts}>
           {FONTS.map(font => {
             const isSelected = appearance.fontStyle === font;
@@ -98,7 +104,6 @@ export function AppearanceSheet({ visible, onClose }: Props) {
                   style={[
                     styles.fontPreview,
                     { fontFamily: FONT_FAMILIES[font] },
-                    isSelected && styles.fontPreviewSelected,
                   ]}
                 >
                   Aa
@@ -116,12 +121,9 @@ export function AppearanceSheet({ visible, onClose }: Props) {
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     sectionLabel: {
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 1.5,
-      textTransform: 'uppercase',
-      marginBottom: 10,
-      marginTop: 4,
+      fontSize: 13,
+      fontWeight: '600',
+      marginBottom: 8,
       color: colors.textSecondary,
     },
     themes: { flexDirection: 'row', gap: 10, marginBottom: 24 },
@@ -129,13 +131,13 @@ const makeStyles = ({ colors }: Theme) =>
       flex: 1,
       height: 56,
       borderRadius: 12,
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.1)',
+      borderWidth: 2,
+      borderColor: colors.border,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    themeSelected: { borderColor: colors.primary, borderWidth: 2 },
-    themeLabel: { fontSize: 13, fontWeight: '700' },
+    themeSelected: { borderColor: colors.primary },
+    themeLabel: { fontSize: 13, fontWeight: '600' },
     sizeRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -158,27 +160,18 @@ const makeStyles = ({ colors }: Theme) =>
       backgroundColor: colors.border,
     },
     sizeFill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
-    fonts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    fonts: { flexDirection: 'row', gap: 8, marginBottom: 8 },
     font: {
-      width: '31%',
-      aspectRatio: 1,
+      flex: 1,
+      height: 68,
       borderRadius: 12,
-      borderWidth: 1,
-      borderColor: 'transparent',
+      borderWidth: 2,
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.recessed,
     },
-    fontSelected: {
-      borderColor: colors.primary,
-      backgroundColor: `${colors.primary}11`,
-    },
-    fontPreview: {
-      fontSize: 24,
-      fontWeight: '600',
-      marginBottom: 4,
-      color: colors.textPrimary,
-    },
-    fontPreviewSelected: { color: colors.primary },
-    fontLabel: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+    fontSelected: { borderColor: colors.primary },
+    // A fixed line height, because the fonts' own ones differ.
+    fontPreview: { fontSize: 20, lineHeight: 28, color: colors.textPrimary },
+    fontLabel: { fontSize: 12, color: colors.textSecondary },
   });

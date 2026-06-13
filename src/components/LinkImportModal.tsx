@@ -42,14 +42,14 @@ export function LinkImportModal({ onSave, onClose }: Props) {
       setState({ kind: 'done', article: await extractWebContent(url.trim()) });
     } catch (e) {
       const message =
-        e instanceof Error ? e.message : 'Failed to fetch content';
+        e instanceof Error ? e.message : 'That page couldn’t be loaded.';
       setState({ kind: 'error', message });
     }
   };
 
   return (
     <FullScreenModal
-      title="Import from Link"
+      title="Add from a link"
       canConfirm={article !== null}
       onConfirm={async () => {
         if (article) await onSave(article.title, article.content);
@@ -62,7 +62,7 @@ export function LinkImportModal({ onSave, onClose }: Props) {
           style={styles.urlInput}
           value={url}
           onChangeText={setUrl}
-          placeholder="Paste a URL..."
+          placeholder="Paste a link"
           placeholderTextColor={colors.textSecondary}
           autoCapitalize="none"
           autoCorrect={false}
@@ -71,7 +71,7 @@ export function LinkImportModal({ onSave, onClose }: Props) {
           onSubmitEditing={fetchArticle}
         />
         <TouchableOpacity
-          style={styles.fetchButton}
+          style={[styles.fetchButton, !canFetch && styles.fetchDisabled]}
           onPress={fetchArticle}
           disabled={!canFetch}
         >
@@ -93,12 +93,12 @@ export function LinkImportModal({ onSave, onClose }: Props) {
             <Text style={styles.title}>{article.title}</Text>
             <Text style={styles.text}>
               {article.content.slice(0, PREVIEW_LENGTH)}
-              {article.content.length > PREVIEW_LENGTH && '...'}
+              {article.content.length > PREVIEW_LENGTH && '…'}
             </Text>
           </>
         ) : (
-          <Text style={[styles.text, styles.hint]}>
-            Enter a URL above and tap Fetch to extract the article content.
+          <Text style={styles.text}>
+            The article’s text will appear here to check before you save it.
           </Text>
         )}
       </ScrollView>
@@ -123,6 +123,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderRadius: 8,
       backgroundColor: colors.primary,
     },
+    fetchDisabled: { opacity: 0.5 },
     fetchLabel: { fontSize: 15, fontWeight: '700', color: colors.onPrimary },
     error: {
       paddingHorizontal: 16,
@@ -140,5 +141,4 @@ const makeStyles = ({ colors }: Theme) =>
       color: colors.textPrimary,
     },
     text: { fontSize: 15, lineHeight: 24, color: colors.textSecondary },
-    hint: { textAlign: 'center', marginTop: 40 },
   });

@@ -36,7 +36,8 @@ export const TextViewer = React.memo(function TextViewer({
 }: Props) {
   const { theme } = useTheme();
   const { appearance, player } = useReaderSettings();
-  const palette = READER_PALETTES[appearance.theme];
+  const { colors } = theme;
+  const { highlight } = READER_PALETTES[appearance.theme];
   const { fontSize, fontStyle } = appearance;
 
   const scrollRef = useRef<ScrollView>(null);
@@ -49,17 +50,17 @@ export const TextViewer = React.memo(function TextViewer({
     () => ({
       fontSize,
       lineHeight: fontSize * 1.65,
-      color: palette.colors.textPrimary,
+      color: colors.textPrimary,
       fontFamily: FONT_FAMILIES[fontStyle],
     }),
-    [fontSize, fontStyle, palette],
+    [fontSize, fontStyle, colors],
   );
   const highlightStyle = useMemo<TextStyle>(
     () => ({
-      backgroundColor: palette.highlight ?? `${theme.colors.primary}55`,
+      backgroundColor: highlight ?? `${colors.primary}40`,
       borderRadius: 3,
     }),
-    [palette, theme],
+    [highlight, colors],
   );
 
   const restorePosition = () => {
@@ -100,7 +101,6 @@ export const TextViewer = React.memo(function TextViewer({
   return (
     <ScrollView
       ref={scrollRef}
-      style={{ backgroundColor: palette.colors.background }}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       onLayout={e => {
@@ -157,10 +157,7 @@ function SearchedText({
 
 const styles = StyleSheet.create({
   content: { padding: 24, paddingBottom: 48 },
-  match: { backgroundColor: 'rgba(255,235,59,0.45)', borderRadius: 2 },
-  currentMatch: {
-    backgroundColor: 'rgba(255,153,0,0.75)',
-    color: '#000',
-    borderRadius: 2,
-  },
+  // Black on yellow or orange is legible on every page colour.
+  match: { backgroundColor: '#f2dc6b', color: '#000' },
+  currentMatch: { backgroundColor: '#ff9f1c', color: '#000' },
 });

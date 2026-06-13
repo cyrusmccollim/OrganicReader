@@ -33,7 +33,7 @@ export interface PlayerSettings {
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  fontSize: 17,
+  fontSize: 18,
   fontStyle: 'System',
   theme: 'organic',
 };
@@ -106,9 +106,8 @@ export const READER_PALETTES: Record<ReaderTheme, ReaderPalette> = {
       textPrimary: '#5b4636',
       textSecondary: '#7a644e',
       surface: '#fbf6ea',
-      recessed: '#f0e6cf',
+      recessed: '#f4ecd8',
       border: '#ddcfb3',
-      danger: '#b53434',
     },
     highlight: 'rgba(139, 90, 43, 0.28)',
   },

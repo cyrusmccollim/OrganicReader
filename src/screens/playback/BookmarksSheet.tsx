@@ -6,23 +6,40 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Bookmark01Icon, Delete01Icon } from 'hugeicons-react-native';
+import { Delete01Icon } from 'hugeicons-react-native';
 import { BottomSheet } from '../../components/BottomSheet';
 import { useLibrary } from '../../context/LibraryContext';
 import { Theme } from '../../theme';
 import { useThemedStyles } from '../../ThemeContext';
 import { Bookmark, LibraryFile } from '../../types';
+import { formatDay } from '../../utils/formatDate';
 
 interface Props {
   visible: boolean;
   onClose: () => void;
   file: LibraryFile;
+  /** The document's text, to show what each bookmark points at. */
+  text: string;
   onSelect: (bookmark: Bookmark) => void;
 }
 
-export function BookmarksSheet({ visible, onClose, file, onSelect }: Props) {
+export function BookmarksSheet({
+  visible,
+  onClose,
+  file,
+  text,
+  onSelect,
+}: Props) {
   const { theme, styles } = useThemedStyles(makeStyles);
   const { removeBookmark } = useLibrary();
+
+  const excerpt = ({ progress }: Bookmark) => {
+    const start = Math.round(progress * text.length);
+    return text
+      .slice(start, start + 120)
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
 
   return (
     <BottomSheet
@@ -30,34 +47,34 @@ export function BookmarksSheet({ visible, onClose, file, onSelect }: Props) {
       onClose={onClose}
       title="Bookmarks"
       maxHeight="75%"
+      swipeArea="handle"
     >
-      <Text style={styles.hint}>
-        Tap the bookmark icon in the toolbar to save your current position.
-      </Text>
       {file.bookmarks.length === 0 ? (
-        <View style={styles.empty}>
-          <Bookmark01Icon size={40} color={theme.colors.textSecondary} />
-          <Text style={styles.emptyText}>No bookmarks yet</Text>
-        </View>
+        <Text style={styles.empty}>
+          No bookmarks yet. Tap the bookmark icon above the page to save your
+          place.
+        </Text>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
           {file.bookmarks.map(bookmark => (
             <View key={bookmark.id} style={styles.row}>
               <TouchableOpacity
                 style={styles.bookmark}
                 onPress={() => onSelect(bookmark)}
               >
-                <Text style={styles.label}>{bookmark.label}</Text>
-                <Text style={styles.date}>
-                  {new Date(bookmark.createdAt).toLocaleDateString()}
+                <Text style={styles.excerpt} numberOfLines={1}>
+                  {excerpt(bookmark) || 'End of document'}
+                </Text>
+                <Text style={styles.detail}>
+                  {bookmark.label} · {formatDay(bookmark.createdAt)}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityLabel="Remove bookmark"
                 onPress={() => removeBookmark(file.id, bookmark.id)}
-                hitSlop={8}
+                hitSlop={12}
               >
-                <Delete01Icon size={18} color={theme.colors.danger} />
+                <Delete01Icon size={20} color={theme.colors.textSecondary} />
               </TouchableOpacity>
             </View>
           ))}
@@ -67,31 +84,17 @@ export function BookmarksSheet({ visible, onClose, file, onSelect }: Props) {
   );
 }
 
-const makeStyles = ({ colors }: Theme) =>
+const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
-    hint: {
-      fontSize: 12,
-      lineHeight: 18,
-      fontWeight: '500',
-      textAlign: 'center',
-      marginBottom: 16,
-      color: colors.textSecondary,
-    },
-    empty: { alignItems: 'center', paddingVertical: 40, gap: 10 },
-    emptyText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
+    empty: { fontSize: 15, lineHeight: 22, color: colors.textSecondary },
+    list: { flexGrow: 0 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingVertical: 14,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      gap: spacing.lg,
+      minHeight: 60,
     },
-    bookmark: { flex: 1 },
-    label: {
-      fontSize: 15,
-      fontWeight: '600',
-      marginBottom: 2,
-      color: colors.textPrimary,
-    },
-    date: { fontSize: 12, color: colors.textSecondary },
+    bookmark: { flex: 1, gap: 2 },
+    excerpt: { fontSize: 15, color: colors.textPrimary },
+    detail: { fontSize: 13, color: colors.textSecondary },
   });

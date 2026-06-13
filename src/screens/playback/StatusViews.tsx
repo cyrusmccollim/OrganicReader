@@ -29,25 +29,29 @@ export function DocumentStatus({
   );
 }
 
-/** Covers the screen while a voice downloads, or when speech has failed. */
-export function SpeechStatusOverlay() {
-  const { theme, styles } = useThemedStyles(makeStyles);
+/**
+ * Takes the player's place while a voice downloads or when speech has failed,
+ * so the document can still be read. Null when the player should be shown.
+ */
+export function useSpeechNotice(): React.ReactElement | null {
+  const { styles } = useThemedStyles(makeStyles);
   const { status, cancelDownload, dismissError } = useTTS();
 
   if (status.kind === 'downloading') {
-    const percent = Math.round(status.fraction * 100);
+    const percent = `${Math.round(status.fraction * 100)}%` as const;
     return (
-      <View style={styles.overlay}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={styles.message}>
-          Downloading {status.voiceLabel} voice model…
-        </Text>
-        <View style={styles.track}>
-          <View style={[styles.fill, { width: `${percent}%` }]} />
+      <View style={styles.notice}>
+        <View style={styles.noticeRow}>
+          <Text style={styles.message}>
+            Downloading the {status.voiceLabel} voice
+          </Text>
+          <Text style={styles.percent}>{percent}</Text>
         </View>
-        <Text style={styles.percent}>{percent}%</Text>
-        <TouchableOpacity style={styles.button} onPress={cancelDownload}>
-          <Text style={styles.buttonText}>Cancel</Text>
+        <View style={styles.track}>
+          <View style={[styles.fill, { width: percent }]} />
+        </View>
+        <TouchableOpacity onPress={cancelDownload} hitSlop={12}>
+          <Text style={styles.action}>Cancel</Text>
         </TouchableOpacity>
       </View>
     );
@@ -55,11 +59,10 @@ export function SpeechStatusOverlay() {
 
   if (status.kind === 'error') {
     return (
-      <View style={styles.overlay}>
-        <Text style={styles.errorMark}>!</Text>
+      <View style={styles.notice}>
         <Text style={styles.message}>{status.message}</Text>
-        <TouchableOpacity style={styles.button} onPress={dismissError}>
-          <Text style={styles.buttonText}>Dismiss</Text>
+        <TouchableOpacity onPress={dismissError} hitSlop={12}>
+          <Text style={styles.action}>Dismiss</Text>
         </TouchableOpacity>
       </View>
     );
@@ -68,52 +71,39 @@ export function SpeechStatusOverlay() {
   return null;
 }
 
-const makeStyles = ({ colors }: Theme) =>
+const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
     document: {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: 20,
-      backgroundColor: colors.surface,
+      padding: spacing.xl,
     },
     documentError: {
       fontSize: 15,
+      lineHeight: 22,
       textAlign: 'center',
-      color: colors.danger,
+      color: colors.textPrimary,
     },
-    overlay: {
-      ...StyleSheet.absoluteFillObject,
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 16,
-      padding: 24,
-      zIndex: 100,
-      backgroundColor: 'rgba(0,0,0,0.75)',
+    notice: {
+      gap: spacing.md,
+      padding: spacing.lg,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
     },
-    message: {
+    noticeRow: { flexDirection: 'row', gap: spacing.md },
+    message: { flex: 1, fontSize: 15, color: colors.textPrimary },
+    percent: {
       fontSize: 15,
-      fontWeight: '600',
-      textAlign: 'center',
-      color: '#fff',
+      fontVariant: ['tabular-nums'],
+      color: colors.textSecondary,
     },
-    errorMark: { fontSize: 28, color: '#ff6b6b' },
     track: {
-      width: 240,
-      height: 6,
-      borderRadius: 3,
+      height: 4,
+      borderRadius: 2,
       overflow: 'hidden',
       backgroundColor: colors.border,
     },
-    fill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
-    percent: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
-    button: {
-      marginTop: 16,
-      paddingHorizontal: 24,
-      paddingVertical: 10,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    buttonText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+    fill: { height: 4, backgroundColor: colors.primary },
+    action: { fontSize: 15, fontWeight: '600', color: colors.primary },
   });

@@ -31,7 +31,7 @@ export function SearchBar({
     <View style={styles.bar}>
       <SearchField
         style={styles.field}
-        placeholder="Search in document…"
+        placeholder="Search"
         value={query}
         onChange={onChangeQuery}
         autoFocus

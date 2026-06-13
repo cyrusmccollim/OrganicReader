@@ -78,31 +78,41 @@ export function ScrubBar({ savedProgress, onSeek }: Props) {
     outputRange: ['0%', '100%'],
   });
 
+  // Durations are only known once something has been spoken.
+  const hasDuration = totalMs > 0;
+
   return (
     <View style={styles.row}>
-      <Text style={styles.time}>{formatDuration(elapsedSeconds)}</Text>
+      <Text style={styles.time}>
+        {hasDuration
+          ? formatDuration(elapsedSeconds)
+          : `${Math.round(savedProgress * 100)}%`}
+      </Text>
       <View style={styles.touchArea} {...trackProps}>
         <View style={styles.track}>
           <Animated.View style={[styles.fill, { width: position }]} />
         </View>
         <Animated.View style={[styles.thumb, { left: position }]} />
       </View>
-      <Text style={styles.time}>
-        {formatDuration(Math.floor(totalMs / 1000))}
-      </Text>
+      {hasDuration && (
+        <Text style={[styles.time, styles.total]}>
+          {formatDuration(Math.floor(totalMs / 1000))}
+        </Text>
+      )}
     </View>
   );
 }
 
 const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     time: {
-      fontSize: 12,
-      fontWeight: '600',
-      minWidth: 44,
+      fontSize: 13,
+      minWidth: 36,
+      fontVariant: ['tabular-nums'],
       color: colors.textSecondary,
     },
+    total: { textAlign: 'right' },
     touchArea: { flex: 1, height: 24, justifyContent: 'center' },
     track: {
       height: 4,

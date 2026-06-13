@@ -17,7 +17,7 @@ import { recognizeText } from '../services/ocr';
 import { useThemedStyles } from '../ThemeContext';
 import { pathToUri } from '../utils/fileUri';
 import { Theme } from '../theme';
-import { Cancel01Icon, Camera01Icon, FlashIcon } from 'hugeicons-react-native';
+import { Cancel01Icon, FlashIcon } from 'hugeicons-react-native';
 
 interface Props {
   onClose: () => void;
@@ -44,8 +44,8 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
         onTextCaptured(text);
       } else {
         Alert.alert(
-          'No Text Found',
-          'Could not detect any text in the image. Try again with better lighting or focus.',
+          'No text found',
+          'Try again with more light, or hold the camera steadier.',
         );
       }
     } catch (e) {
@@ -60,8 +60,8 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
   if (!hasPermission) {
     return (
       <CameraUnavailable
-        title="Camera Permission Required"
-        message="Please grant camera access to scan documents."
+        title="Camera access is off"
+        message="Allow it to scan printed pages into your library."
         onClose={onClose}
         onRequestPermission={requestPermission}
       />
@@ -70,8 +70,8 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
   if (!device) {
     return (
       <CameraUnavailable
-        title="No Camera Found"
-        message="This device does not have a camera available."
+        title="No camera found"
+        message="Scanning needs a camera, and this device doesn’t have one."
         onClose={onClose}
       />
     );
@@ -91,7 +91,7 @@ export function ScanScreen({ onClose, onTextCaptured }: Props) {
           <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
             <Cancel01Icon size={24} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.title}>Scan Document</Text>
+          <Text style={styles.title}>Scan a page</Text>
           <TouchableOpacity
             style={styles.closeBtn}
             onPress={() => setFlashOn(!flashOn)}
@@ -139,16 +139,13 @@ function CameraUnavailable({
       <View style={styles.header}>
         <TouchableOpacity
           accessibilityLabel="Close"
-          style={styles.closeBtn}
+          style={styles.plainCloseBtn}
           onPress={onClose}
         >
-          <Cancel01Icon size={24} color="#fff" />
+          <Cancel01Icon size={24} color={theme.colors.textPrimary} />
         </TouchableOpacity>
       </View>
       <View style={styles.placeholder}>
-        <View style={styles.cameraIconBg}>
-          <Camera01Icon size={64} color={theme.colors.primary} />
-        </View>
         <Text style={styles.placeholderTitle}>{title}</Text>
         <Text style={styles.placeholderText}>{message}</Text>
         {onRequestPermission && (
@@ -156,7 +153,7 @@ function CameraUnavailable({
             style={styles.permissionBtn}
             onPress={onRequestPermission}
           >
-            <Text style={styles.permissionBtnText}>Grant Permission</Text>
+            <Text style={styles.permissionBtnText}>Allow camera</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -174,6 +171,12 @@ function makeStyles({ colors }: Theme) {
       justifyContent: 'space-between',
       paddingHorizontal: 16,
       paddingVertical: 12,
+    },
+    plainCloseBtn: {
+      width: 44,
+      height: 44,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     closeBtn: {
       width: 44,
@@ -194,20 +197,11 @@ function makeStyles({ colors }: Theme) {
       alignItems: 'center',
       padding: 24,
     },
-    cameraIconBg: {
-      width: 120,
-      height: 120,
-      borderRadius: 60,
-      backgroundColor: colors.surface,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginBottom: 24,
-    },
     placeholderTitle: {
       fontSize: 20,
       color: colors.textPrimary,
       fontWeight: '700',
-      marginBottom: 16,
+      marginBottom: 8,
       textAlign: 'center',
     },
     placeholderText: {

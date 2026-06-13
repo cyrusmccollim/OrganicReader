@@ -6,8 +6,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Tick01Icon, VoiceIcon } from 'hugeicons-react-native';
-import { BottomSheet } from '../../components/BottomSheet';
+import { Tick01Icon } from 'hugeicons-react-native';
+import { BottomSheet, SHEET_PADDING } from '../../components/BottomSheet';
+import { ChipRow } from '../../components/ChipRow';
 import { SearchField } from '../../components/SearchField';
 import {
   ALL_MODELS,
@@ -21,6 +22,13 @@ import { useThemedStyles } from '../../ThemeContext';
 import { VoiceAvatar } from './VoiceAvatar';
 
 const ALL_LANGUAGES = 'All';
+const LANGUAGE_FILTERS = [ALL_LANGUAGES, ...LANGUAGES];
+
+/** "Ryan (US)" → ["Ryan", "US"] */
+function splitLabel(voiceLabel: string): [name: string, region?: string] {
+  const [, name, region] = voiceLabel.match(/^(.*?)\s*(?:\((.+)\))?$/)!;
+  return [name, region];
+}
 
 function filterVoices(language: string, search: string): TTSModelEntry[] {
   const query = search.trim().toLowerCase();
@@ -53,7 +61,7 @@ export function VoiceSheet({ visible, onClose }: Props) {
 }
 
 function VoicePicker({ onDone }: { onDone: () => void }) {
-  const { theme, styles } = useThemedStyles(makeStyles);
+  const { styles } = useThemedStyles(makeStyles);
   const { voice: activeVoice, downloadedVoices, setVoice } = useTTS();
   const [search, setSearch] = useState('');
   const [language, setLanguage] = useState(
@@ -65,49 +73,27 @@ function VoicePicker({ onDone }: { onDone: () => void }) {
     <>
       <SearchField
         style={styles.search}
-        placeholder="Search by name, language, or region…"
+        placeholder="Name, language or region"
         value={search}
         onChange={setSearch}
       />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.tabs}
-        contentContainerStyle={styles.tabsContent}
-      >
-        {[ALL_LANGUAGES, ...LANGUAGES].map(option => {
-          const isSelected = option === language;
-          return (
-            <TouchableOpacity
-              key={option}
-              style={[styles.tab, isSelected && styles.tabSelected]}
-              onPress={() => setLanguage(option)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[styles.tabText, isSelected && styles.tabTextSelected]}
-              >
-                {option}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <ChipRow
+        options={LANGUAGE_FILTERS}
+        selected={language}
+        onSelect={setLanguage}
+        inset={SHEET_PADDING}
+      />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {voices.length === 0 ? (
-          <View style={styles.empty}>
-            <VoiceIcon size={36} color={theme.colors.textSecondary} />
-            <Text style={styles.emptyText}>No voices found</Text>
-          </View>
+          <Text style={styles.empty}>No matching voices.</Text>
         ) : (
           <View style={styles.card}>
             {voices.map((voice, i) => (
               <VoiceRow
                 key={modelKey(voice)}
                 voice={voice}
-                showLanguage={language === ALL_LANGUAGES}
                 isFirst={i === 0}
                 isActive={voice === activeVoice}
                 isDownloaded={downloadedVoices.includes(voice)}
@@ -126,7 +112,6 @@ function VoicePicker({ onDone }: { onDone: () => void }) {
 
 interface VoiceRowProps {
   voice: TTSModelEntry;
-  showLanguage: boolean;
   isFirst: boolean;
   isActive: boolean;
   isDownloaded: boolean;
@@ -135,7 +120,6 @@ interface VoiceRowProps {
 
 function VoiceRow({
   voice,
-  showLanguage,
   isFirst,
   isActive,
   isDownloaded,
@@ -144,65 +128,34 @@ function VoiceRow({
   const { theme, styles } = useThemedStyles(makeStyles);
   const { colors } = theme;
 
-  let borderColor = colors.border;
-  if (isActive) borderColor = colors.primary;
-  else if (isDownloaded) borderColor = `${colors.primary}60`;
+  const [name, region] = splitLabel(voice.voiceLabel);
+  const details = [voice.language, region, isDownloaded && 'Downloaded'];
 
   return (
     <TouchableOpacity
-      style={[
-        styles.voice,
-        !isFirst && styles.voiceSeparated,
-        isActive && styles.voiceActive,
-      ]}
+      style={[styles.voice, !isFirst && styles.voiceSeparated]}
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <VoiceAvatar voiceLabel={voice.voiceLabel} borderColor={borderColor} />
+      <VoiceAvatar
+        voiceLabel={voice.voiceLabel}
+        borderColor={isActive ? colors.primary : colors.border}
+      />
       <View style={styles.voiceInfo}>
-        <Text style={[styles.voiceName, isActive && styles.accent]}>
-          {voice.voiceLabel.replace(/\s*\([^)]+\)/g, '')}
-        </Text>
+        <Text style={styles.voiceName}>{name}</Text>
         <Text style={styles.voiceDetails}>
-          {showLanguage && `${voice.language} · `}
-          {voice.langCode.toUpperCase()}
-          {isActive ? (
-            <Text style={styles.accent}> · Playing</Text>
-          ) : (
-            isDownloaded && <Text style={styles.accent}> · Downloaded</Text>
-          )}
+          {details.filter(Boolean).join(' · ')}
         </Text>
       </View>
-      {isActive ? (
-        <Tick01Icon size={18} color={colors.primary} />
-      ) : (
-        isDownloaded && <View style={styles.downloadedDot} />
-      )}
+      {isActive && <Tick01Icon size={22} color={colors.primary} />}
     </TouchableOpacity>
   );
 }
 
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
-    search: { backgroundColor: colors.recessed, marginBottom: 8 },
-    tabs: { flexGrow: 0, flexShrink: 0, minHeight: 42, marginBottom: 12 },
-    tabsContent: { gap: 8, padding: 4, alignItems: 'center' },
-    tab: {
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.recessed,
-    },
-    tabSelected: {
-      borderColor: colors.primary,
-      backgroundColor: `${colors.primary}22`,
-    },
-    tabText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-    tabTextSelected: { fontWeight: '700', color: colors.primary },
-    empty: { alignItems: 'center', paddingVertical: 40, gap: 10 },
-    emptyText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
+    search: { backgroundColor: colors.recessed },
+    empty: { fontSize: 15, color: colors.textSecondary },
     card: {
       borderRadius: 16,
       overflow: 'hidden',
@@ -219,15 +172,7 @@ const makeStyles = ({ colors }: Theme) =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
-    voiceActive: { backgroundColor: `${colors.primary}18` },
     voiceInfo: { flex: 1 },
-    voiceName: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-    voiceDetails: { fontSize: 12, color: colors.textSecondary },
-    accent: { color: colors.primary },
-    downloadedDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: `${colors.primary}80`,
-    },
+    voiceName: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+    voiceDetails: { fontSize: 13, color: colors.textSecondary },
   });

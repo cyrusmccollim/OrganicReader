@@ -24,7 +24,7 @@ interface Props {
 
 export function SpeedSheet({ visible, onClose }: Props) {
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Playback Speed">
+    <BottomSheet visible={visible} onClose={onClose} title="Speed">
       <SpeedSlider />
     </BottomSheet>
   );
@@ -60,7 +60,7 @@ function SpeedSlider() {
 
   return (
     <>
-      <Text style={styles.value}>{speed}x</Text>
+      <Text style={styles.value}>{speed}×</Text>
       <View style={styles.row}>
         {renderButton('−', -BUTTON_STEP, min)}
         <View style={styles.touchArea} {...trackProps}>
@@ -72,8 +72,8 @@ function SpeedSlider() {
         {renderButton('+', BUTTON_STEP, max)}
       </View>
       <View style={styles.range}>
-        <Text style={styles.rangeLabel}>{min}x</Text>
-        <Text style={styles.rangeLabel}>{max}x</Text>
+        <Text style={styles.rangeLabel}>{min}×</Text>
+        <Text style={styles.rangeLabel}>{max}×</Text>
       </View>
     </>
   );
@@ -82,9 +82,9 @@ function SpeedSlider() {
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     value: {
-      fontSize: 48,
+      fontSize: 40,
       fontWeight: '700',
-      letterSpacing: -1,
+      fontVariant: ['tabular-nums'],
       textAlign: 'center',
       marginBottom: 8,
       color: colors.textPrimary,
@@ -94,8 +94,6 @@ const makeStyles = ({ colors }: Theme) =>
       width: 44,
       height: 44,
       borderRadius: 22,
-      borderWidth: 1,
-      borderColor: colors.border,
       backgroundColor: colors.recessed,
       justifyContent: 'center',
       alignItems: 'center',
@@ -112,7 +110,7 @@ const makeStyles = ({ colors }: Theme) =>
       height: 6,
       borderRadius: 3,
       overflow: 'hidden',
-      backgroundColor: colors.recessed,
+      backgroundColor: colors.border,
     },
     fill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
     thumb: {
@@ -123,10 +121,6 @@ const makeStyles = ({ colors }: Theme) =>
       marginLeft: -13,
       borderRadius: 13,
       backgroundColor: colors.primary,
-      shadowColor: colors.primary,
-      shadowOpacity: 0.45,
-      shadowRadius: 6,
-      elevation: 4,
     },
     range: {
       flexDirection: 'row',
@@ -137,7 +131,6 @@ const makeStyles = ({ colors }: Theme) =>
     },
     rangeLabel: {
       fontSize: 12,
-      fontWeight: '700',
       color: colors.textSecondary,
     },
   });

@@ -3,7 +3,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   ArrowDown01Icon,
   Bookmark01Icon,
-  More01Icon,
+  BookmarkCheck01Icon,
+  MoreVerticalIcon,
   TextFontIcon,
 } from 'hugeicons-react-native';
 import { TextEditModal } from '../../components/TextEditModal';
@@ -25,7 +26,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { PlayerPanel } from './PlayerPanel';
 import { SearchBar } from './SearchBar';
 import { SpeedSheet } from './SpeedSheet';
-import { DocumentStatus, SpeechStatusOverlay } from './StatusViews';
+import { DocumentStatus, useSpeechNotice } from './StatusViews';
 import { VoiceSheet } from './VoiceSheet';
 
 type Sheet =
@@ -51,8 +52,14 @@ export function PlaybackScreen({
   const { theme, styles } = useThemedStyles(makeStyles);
   const { colors } = theme;
   const { player } = useReaderSettings();
-  const { files, addBookmark, markOpened, updateFile, updateProgress } =
-    useLibrary();
+  const {
+    files,
+    addBookmark,
+    removeBookmark,
+    markOpened,
+    updateFile,
+    updateProgress,
+  } = useLibrary();
   const { importText } = useLibraryImport();
   const {
     status,
@@ -88,6 +95,14 @@ export function PlaybackScreen({
   }, [position, fileId, updateProgress]);
 
   const progress = position ?? file.progress;
+  const place = `${Math.round(progress * 100)}%`;
+  const bookmarkHere = file.bookmarks.find(({ label }) => label === place);
+  const toggleBookmark = () =>
+    bookmarkHere
+      ? removeBookmark(fileId, bookmarkHere.id)
+      : addBookmark(fileId, { label: place, progress });
+
+  const speechNotice = useSpeechNotice();
   const controlsHidden =
     player.autoHidePlayer && status.kind === 'playing' && !showControls;
 
@@ -121,34 +136,33 @@ export function PlaybackScreen({
           accessibilityLabel="Close"
           style={styles.toolbarButton}
           onPress={onBack}
-          hitSlop={8}
+          hitSlop={4}
         >
           <ArrowDown01Icon size={24} color={colors.textPrimary} />
         </TouchableOpacity>
+        <Text style={styles.name} numberOfLines={1}>
+          {file.name}
+        </Text>
         <View style={styles.toolbarRight}>
           <TouchableOpacity
-            accessibilityLabel="Add bookmark"
-            style={styles.toolbarButton}
-            onPress={() =>
-              addBookmark(fileId, {
-                label: `${Math.round(progress * 100)}%`,
-                progress,
-              })
+            accessibilityLabel={
+              bookmarkHere ? 'Remove bookmark' : 'Add bookmark'
             }
-            hitSlop={8}
+            style={styles.toolbarButton}
+            onPress={toggleBookmark}
+            hitSlop={4}
           >
-            <Bookmark01Icon
-              size={22}
-              color={
-                file.bookmarks.length > 0 ? colors.primary : colors.textPrimary
-              }
-            />
+            {bookmarkHere ? (
+              <BookmarkCheck01Icon size={22} color={colors.primary} />
+            ) : (
+              <Bookmark01Icon size={22} color={colors.textPrimary} />
+            )}
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityLabel="Appearance"
             style={styles.toolbarButton}
             onPress={() => setSheet('appearance')}
-            hitSlop={8}
+            hitSlop={4}
           >
             <TextFontIcon size={22} color={colors.textPrimary} />
           </TouchableOpacity>
@@ -156,9 +170,9 @@ export function PlaybackScreen({
             accessibilityLabel="Options"
             style={styles.toolbarButton}
             onPress={() => setSheet('options')}
-            hitSlop={8}
+            hitSlop={4}
           >
-            <More01Icon size={22} color={colors.textPrimary} />
+            <MoreVerticalIcon size={22} color={colors.textPrimary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -188,24 +202,23 @@ export function PlaybackScreen({
         )}
       </View>
 
-      <SpeechStatusOverlay />
-
-      {controlsHidden ? (
-        <TouchableOpacity
-          style={styles.showControls}
-          onPress={() => setShowControls(true)}
-        >
-          <Text style={styles.showControlsText}>Show controls</Text>
-        </TouchableOpacity>
-      ) : (
-        <PlayerPanel
-          savedProgress={file.progress}
-          onSeek={goTo}
-          onPlay={() => setShowControls(false)}
-          onOpenVoices={() => setSheet('voices')}
-          onOpenSpeed={() => setSheet('speed')}
-        />
-      )}
+      {speechNotice ??
+        (controlsHidden ? (
+          <TouchableOpacity
+            style={styles.showControls}
+            onPress={() => setShowControls(true)}
+          >
+            <Text style={styles.showControlsText}>Show controls</Text>
+          </TouchableOpacity>
+        ) : (
+          <PlayerPanel
+            savedProgress={file.progress}
+            onSeek={goTo}
+            onPlay={() => setShowControls(false)}
+            onOpenVoices={() => setSheet('voices')}
+            onOpenSpeed={() => setSheet('speed')}
+          />
+        ))}
 
       <OptionsSheet
         visible={sheet === 'options'}
@@ -230,6 +243,7 @@ export function PlaybackScreen({
         visible={sheet === 'bookmarks'}
         onClose={closeSheet}
         file={file}
+        text={text}
         onSelect={bookmark => {
           closeSheet();
           goTo(bookmark.progress);
@@ -241,7 +255,7 @@ export function PlaybackScreen({
 
       {editing && (
         <TextEditModal
-          heading={file.type === 'TXT' ? 'Edit' : 'Edit a Copy'}
+          heading={file.type === 'TXT' ? 'Edit' : 'Edit a copy'}
           initialTitle={file.name}
           initialContent={text}
           onSave={saveEdit}
@@ -258,8 +272,8 @@ const makeStyles = ({ colors, spacing }: Theme) =>
     toolbar: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
+      gap: spacing.xs,
+      paddingHorizontal: spacing.sm,
       paddingVertical: spacing.sm,
     },
     toolbarButton: {
@@ -267,6 +281,12 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       height: 40,
       justifyContent: 'center',
       alignItems: 'center',
+    },
+    name: {
+      flex: 1,
+      fontSize: 15,
+      fontWeight: '600',
+      color: colors.textPrimary,
     },
     toolbarRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     document: { flex: 1 },
@@ -277,8 +297,8 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       borderTopColor: colors.border,
     },
     showControlsText: {
-      fontSize: 12,
-      fontWeight: '700',
+      fontSize: 13,
+      fontWeight: '600',
       color: colors.textSecondary,
     },
   });

@@ -7,6 +7,7 @@ import {
   launch,
   press,
   root,
+  savedBook,
   setUpApp,
 } from './helpers/app';
 import { fakeEngine, files } from './helpers/speech';
@@ -29,6 +30,17 @@ it('opens every tab', async () => {
   expect(isShown('Delete all')).toBe(false);
   await press('Back');
   expect(isShown('Dark mode')).toBe(true);
+});
+
+it('bookmarks a place once, and removes it on the second press', async () => {
+  await launch({ progress: 0.5 });
+  await press('My Book');
+  await press('Add bookmark');
+  await press('Remove bookmark');
+  await press('Add bookmark');
+  const [bookmark, ...others] = (await savedBook()).bookmarks;
+  expect(bookmark).toMatchObject({ label: '50%', progress: 0.5 });
+  expect(others).toEqual([]);
 });
 
 describe('editing', () => {

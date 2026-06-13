@@ -58,11 +58,10 @@ export function PlayerPanel({
       <View style={styles.controls}>
         <TouchableOpacity
           accessibilityLabel="Voices"
-          style={[styles.sideButton, styles.outlined]}
+          style={styles.sideButton}
           onPress={onOpenVoices}
-          activeOpacity={0.8}
         >
-          <VoiceIcon size={20} color={colors.textSecondary} />
+          <VoiceIcon size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityLabel="Back 10 seconds"
@@ -70,7 +69,7 @@ export function PlayerPanel({
           onPress={() => jumpSeconds(-10)}
           hitSlop={8}
         >
-          <GoBackward10SecIcon size={36} color={colors.textPrimary} />
+          <GoBackward10SecIcon size={32} color={colors.textPrimary} />
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
@@ -92,15 +91,14 @@ export function PlayerPanel({
           onPress={() => jumpSeconds(10)}
           hitSlop={8}
         >
-          <GoForward10SecIcon size={36} color={colors.textPrimary} />
+          <GoForward10SecIcon size={32} color={colors.textPrimary} />
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityLabel="Playback speed"
-          style={[styles.sideButton, styles.outlined]}
+          style={styles.sideButton}
           onPress={onOpenSpeed}
-          activeOpacity={0.8}
         >
-          <Text style={styles.speed}>{player.playbackSpeed}x</Text>
+          <Text style={styles.speed}>{player.playbackSpeed}×</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -112,7 +110,7 @@ const makeStyles = ({ colors, spacing }: Theme) =>
     panel: {
       gap: 4,
       paddingTop: 10,
-      paddingBottom: 32,
+      paddingBottom: 16,
       paddingHorizontal: spacing.lg,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
@@ -129,11 +127,6 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
-    outlined: {
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
     playButton: {
       width: 68,
       height: 68,
@@ -141,11 +134,6 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       justifyContent: 'center',
       alignItems: 'center',
       backgroundColor: colors.primary,
-      shadowColor: colors.primary,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.4,
-      shadowRadius: 10,
-      elevation: 8,
     },
-    speed: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
+    speed: { fontSize: 17, fontWeight: '600', color: colors.textPrimary },
   });
