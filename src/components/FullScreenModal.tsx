@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   BackHandler,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -63,10 +61,7 @@ export function FullScreenModal({
   return (
     <View style={styles.overlay}>
       <SafeAreaView style={styles.fill}>
-        <KeyboardAvoidingView
-          style={styles.fill}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <View style={styles.fill}>
           <View style={styles.header}>
             <TouchableOpacity
               accessibilityLabel="Cancel"
@@ -87,7 +82,7 @@ export function FullScreenModal({
             </TouchableOpacity>
           </View>
           {children}
-        </KeyboardAvoidingView>
+        </View>
       </SafeAreaView>
     </View>
   );

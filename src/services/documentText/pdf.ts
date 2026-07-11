@@ -42,9 +42,7 @@ export async function extractPdfText(path: string): Promise<string> {
   if (!PdfExtractor) {
     throw new Error(
       'PDF extraction not available.\n\n' +
-        'Please rebuild the app:\n' +
-        '- iOS: Run "npx pod-install && npm run ios"\n' +
-        '- Android: Run "npm run android"',
+        'Please rebuild the app: run "npm run android"',
     );
   }
 

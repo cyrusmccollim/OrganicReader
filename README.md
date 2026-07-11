@@ -1,6 +1,6 @@
 # OrganicReader
 
-A mobile reading app that turns documents into natural speech. Built with React Native, fully offline, no subscriptions or distractions.
+An Android reading app that turns documents into natural speech. Built with React Native, fully offline, no subscriptions or distractions.
 
 <div align="center">
   <img src="screenshots/Home.jpg" width="18%" />
@@ -19,7 +19,7 @@ Import a PDF, EPUB, DOCX, or TXT, then read it or listen to it. The TTS engine r
 - **On-device TTS:** 30+ natural voices across a dozen languages, zero cloud calls
 - **Sentence-level highlighting:** text tracks audio in real time as it plays
 - **Formats:** PDF, EPUB, DOCX, TXT, web links, photos, scans
-- **Stats:** streaks, weekly hours, per-document progress
+- **Stats:** streaks, days read this week, per-document progress
 - **Appearance:** Light, Dark, Sepia, and Organic themes for document view
 - **Fully offline:** works without internet after initial model download
 
@@ -29,14 +29,16 @@ Import a PDF, EPUB, DOCX, or TXT, then read it or listen to it. The TTS engine r
 |---|---|
 | Framework | React Native (TypeScript) |
 | TTS engine | `react-native-sherpa-onnx-offline-tts` (Piper ONNX models) |
-| Audio playback | `react-native-track-player` |
+| Audio playback | `SimpleAudio` native module (`MediaPlayer`) |
 | File I/O | `react-native-fs`, `react-native-zip-archive` |
-| State | React Context (Theme, Library, Auth, Playback, TTS) |
+| State | React Context (Theme, Library, Reader settings, TTS) |
 
 ## Architecture notes
 
-Documents of all types (PDF, EPUB, DOCX) are extracted to plain text and rendered through a single text viewer component. The TTS pipeline segments text, generates WAV chunks ahead of the playback cursor via a buffer, and feeds them to a queue. Speed control is handled at the player layer so generation is fast regardless of playback speed.
+`loadDocumentText` turns a document of any type into one plain-text string, which the viewer, search and speech all index into. For speech, `segmentText` splits it into sentences and `SpeechQueue` synthesizes WAV clips a few sentences ahead of playback, deleting each once spoken. `ModelRegistry` downloads voices and loads them into the engine; `TTSContext` ties these together for the UI. Speed control is handled at the player layer so generation is fast regardless of playback speed.
+
+Run `npm test`, `npm run lint` and `npx tsc --noEmit` to check a change.
 
 ## Status
 
-Active development. Core reading and TTS are fully working. Chat assistant and cloud sync are planned.
+Active development. Core reading and TTS are fully working. There are no accounts, subscriptions or cloud services, and none are planned.

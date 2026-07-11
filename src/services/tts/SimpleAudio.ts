@@ -2,10 +2,9 @@ import {
   EmitterSubscription,
   NativeEventEmitter,
   NativeModules,
-  Platform,
 } from 'react-native';
 
-/** Plays one audio file at a time. Implemented natively on both platforms. */
+/** Plays one audio file at a time. */
 interface NativeSimpleAudio {
   play(filePath: string): Promise<void>;
   /** Prepares a file so that a following play() starts without a gap. */
@@ -20,10 +19,7 @@ interface NativeSimpleAudio {
 
 export const SimpleAudio = NativeModules.SimpleAudio as NativeSimpleAudio;
 
-// iOS drops events unless the module itself is told that someone is listening.
-const emitter = new NativeEventEmitter(
-  Platform.OS === 'ios' ? NativeModules.SimpleAudio : undefined,
-);
+const emitter = new NativeEventEmitter();
 
 export function onAudioComplete(callback: () => void): EmitterSubscription {
   return emitter.addListener('AudioPlaybackComplete', callback);

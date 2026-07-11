@@ -58,8 +58,8 @@ export async function deleteFromDisk(files: LibraryFile[]): Promise<void> {
 }
 
 /**
- * iOS moves the app container on every update, which invalidates stored
- * absolute paths. Documents always live in DOCS_DIR, so re-anchor them there.
+ * Stored absolute paths go stale if the app's data directory ever moves.
+ * Documents always live in DOCS_DIR, so re-anchor them there.
  */
 function reanchor<T extends LibraryFile>(file: T): T {
   if (!file.uri) return file;

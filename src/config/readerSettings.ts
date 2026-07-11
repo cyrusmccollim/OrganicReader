@@ -1,11 +1,9 @@
-import { Platform } from 'react-native';
 import type { Palette } from '../theme';
 
 export type ReaderTheme = 'light' | 'dark' | 'sepia' | 'organic';
 export type ReaderFont =
   | 'System'
   | 'Serif'
-  | 'Sans'
   | 'Mono'
   | 'Modern'
   | 'Classic';
@@ -57,24 +55,13 @@ export const DEFAULT_PLAYER: PlayerSettings = {
 export const FONT_SIZE = { min: 12, max: 36, step: 2 };
 export const PLAYBACK_SPEED = { min: 0.5, max: 2.0 };
 
-export const FONT_FAMILIES: Record<ReaderFont, string | undefined> =
-  Platform.OS === 'ios'
-    ? {
-        System: undefined,
-        Serif: 'Georgia',
-        Sans: 'AvenirNext-Regular',
-        Mono: 'Menlo',
-        Modern: 'Futura-Medium',
-        Classic: 'Palatino-Roman',
-      }
-    : {
-        System: undefined,
-        Serif: 'serif',
-        Sans: 'sans-serif',
-        Mono: 'monospace',
-        Modern: 'sans-serif-condensed',
-        Classic: 'serif-monospace',
-      };
+export const FONT_FAMILIES: Record<ReaderFont, string | undefined> = {
+  System: undefined,
+  Serif: 'serif',
+  Mono: 'monospace',
+  Modern: 'sans-serif-condensed',
+  Classic: 'serif-monospace',
+};
 
 interface ReaderPalette {
   label: string;

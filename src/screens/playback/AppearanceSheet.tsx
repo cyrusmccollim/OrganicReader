@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,10 +21,7 @@ import { useThemedStyles } from '../../ThemeContext';
 import { clamp } from '../../utils/clamp';
 
 const READER_THEMES = Object.keys(READER_PALETTES) as ReaderTheme[];
-const FONTS = (Object.keys(FONT_FAMILIES) as ReaderFont[]).filter(
-  // On Android the system font is the default sans-serif, so one of them is enough.
-  font => Platform.OS !== 'android' || font !== 'Sans',
-);
+const FONTS = Object.keys(FONT_FAMILIES) as ReaderFont[];
 
 interface Props {
   visible: boolean;

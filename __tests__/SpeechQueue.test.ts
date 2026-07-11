@@ -1,4 +1,4 @@
-import { DeviceEventEmitter, NativeModules } from 'react-native';
+import { DeviceEventEmitter } from 'react-native';
 import { DEFAULT_AUTO_SKIP } from '../src/config/readerSettings';
 import { SimpleAudio } from '../src/services/tts/SimpleAudio';
 import { SpeechQueue } from '../src/services/tts/SpeechQueue';
@@ -78,15 +78,6 @@ it('does not start the next sentence while paused', async () => {
   expect(started()).toEqual([0]);
   queue.resume();
   expect(started()).toEqual([0, 1]);
-});
-
-// Otherwise RCTEventEmitter drops every event, and speech stops after a sentence.
-it('registers its listeners with the native module on iOS', async () => {
-  await startAt(0);
-  expect(NativeModules.SimpleAudio.addListener.mock.calls).toEqual([
-    ['AudioPlaybackComplete'],
-    ['AudioPlaybackError'],
-  ]);
 });
 
 it('reports audio errors, and nothing at all once disposed', async () => {

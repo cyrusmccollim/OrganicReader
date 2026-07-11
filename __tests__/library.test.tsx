@@ -49,7 +49,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
 });
 
-it('re-anchors documents after iOS moves the app container', async () => {
+it('re-anchors documents after the app data directory moves', async () => {
   await mount([makeFile('a', 'file:///old-container/documents/a.txt')]);
   expect(library.files[0].uri).toBe(`file://${DOCS}/a.txt`);
 });
