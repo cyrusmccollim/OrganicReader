@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Delete01Icon } from 'hugeicons-react-native';
 import { BottomSheet } from '../../components/BottomSheet';
 import { useLibrary } from '../../context/LibraryContext';
@@ -42,43 +36,35 @@ export function BookmarksSheet({
   };
 
   return (
-    <BottomSheet
-      visible={visible}
-      onClose={onClose}
-      title="Bookmarks"
-      maxHeight="75%"
-      swipeArea="handle"
-    >
+    <BottomSheet visible={visible} onClose={onClose} title="Bookmarks">
       {file.bookmarks.length === 0 ? (
         <Text style={styles.empty}>
           No bookmarks yet. Tap the bookmark icon above the page to save your
           place.
         </Text>
       ) : (
-        <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-          {file.bookmarks.map(bookmark => (
-            <View key={bookmark.id} style={styles.row}>
-              <TouchableOpacity
-                style={styles.bookmark}
-                onPress={() => onSelect(bookmark)}
-              >
-                <Text style={styles.excerpt} numberOfLines={1}>
-                  {excerpt(bookmark) || 'End of document'}
-                </Text>
-                <Text style={styles.detail}>
-                  {bookmark.label} · {formatDay(bookmark.createdAt)}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityLabel="Remove bookmark"
-                onPress={() => removeBookmark(file.id, bookmark.id)}
-                hitSlop={12}
-              >
-                <Delete01Icon size={20} color={theme.colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-          ))}
-        </ScrollView>
+        file.bookmarks.map(bookmark => (
+          <View key={bookmark.id} style={styles.row}>
+            <TouchableOpacity
+              style={styles.bookmark}
+              onPress={() => onSelect(bookmark)}
+            >
+              <Text style={styles.excerpt} numberOfLines={1}>
+                {excerpt(bookmark) || 'End of document'}
+              </Text>
+              <Text style={styles.detail}>
+                {bookmark.label} · {formatDay(bookmark.createdAt)}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityLabel="Remove bookmark"
+              onPress={() => removeBookmark(file.id, bookmark.id)}
+              hitSlop={12}
+            >
+              <Delete01Icon size={20} color={theme.colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        ))
       )}
     </BottomSheet>
   );
@@ -87,7 +73,6 @@ export function BookmarksSheet({
 const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
     empty: { fontSize: 15, lineHeight: 22, color: colors.textSecondary },
-    list: { flexGrow: 0 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',

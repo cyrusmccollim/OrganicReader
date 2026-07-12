@@ -5,6 +5,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Tick01Icon } from 'hugeicons-react-native';
 import { BottomSheet, SHEET_PADDING } from '../../components/BottomSheet';
@@ -23,6 +24,9 @@ import { VoiceAvatar } from './VoiceAvatar';
 
 const ALL_LANGUAGES = 'All';
 const LANGUAGE_FILTERS = [ALL_LANGUAGES, ...LANGUAGES];
+
+/** On shorter screens, like a phone on its side, fixed filters leave the list no room. */
+const MIN_HEIGHT_FOR_FIXED_FILTERS = 480;
 
 /** "Ryan (US)" → ["Ryan", "US"] */
 function splitLabel(voiceLabel: string): [name: string, region?: string] {
@@ -48,13 +52,7 @@ interface Props {
 
 export function VoiceSheet({ visible, onClose }: Props) {
   return (
-    <BottomSheet
-      visible={visible}
-      onClose={onClose}
-      title="Voices"
-      maxHeight="92%"
-      swipeArea="handle"
-    >
+    <BottomSheet visible={visible} onClose={onClose} title="Voices" fill>
       <VoicePicker onDone={onClose} />
     </BottomSheet>
   );
@@ -69,7 +67,9 @@ function VoicePicker({ onDone }: { onDone: () => void }) {
   );
   const voices = filterVoices(language, search);
 
-  return (
+  const { height } = useWindowDimensions();
+  const fixedFilters = height >= MIN_HEIGHT_FOR_FIXED_FILTERS;
+  const filters = (
     <>
       <SearchField
         style={styles.search}
@@ -84,8 +84,17 @@ function VoicePicker({ onDone }: { onDone: () => void }) {
         onSelect={setLanguage}
         inset={SHEET_PADDING}
       />
+    </>
+  );
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+  return (
+    <>
+      {fixedFilters && filters}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {!fixedFilters && filters}
         {voices.length === 0 ? (
           <Text style={styles.empty}>No matching voices.</Text>
         ) : (

@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
+import { PopupSurface } from './PopupSurface';
 
 interface Props {
   visible: boolean;
@@ -43,13 +45,14 @@ export function Dialog({
       onRequestClose={onClose}
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
-        {/* Claim taps so they don't reach the backdrop and close the dialog. */}
-        <View style={styles.box} onStartShouldSetResponder={() => true}>
-          <Text style={styles.title}>{title}</Text>
-          {message !== undefined && (
-            <Text style={styles.message}>{message}</Text>
-          )}
-          {children}
+        <PopupSurface style={styles.box}>
+          <ScrollView alwaysBounceVertical={false}>
+            <Text style={styles.title}>{title}</Text>
+            {message !== undefined && (
+              <Text style={styles.message}>{message}</Text>
+            )}
+            {children}
+          </ScrollView>
           <View style={styles.actions}>
             <TouchableOpacity
               style={[styles.button, styles.cancel]}
@@ -71,7 +74,7 @@ export function Dialog({
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </PopupSurface>
       </Pressable>
     </Modal>
   );

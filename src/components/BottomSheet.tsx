@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Animated,
-  DimensionValue,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
+import { PopupSurface } from './PopupSurface';
 
 export const SHEET_PADDING = 24;
 
@@ -19,9 +20,12 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   title?: string;
-  maxHeight?: DimensionValue;
-  /** Use 'handle' when the content scrolls, so that scrolling doesn't drag the sheet. */
-  swipeArea?: 'sheet' | 'handle';
+  /**
+   * Open at the full height allowed and leave the scrolling to the children, for
+   * content that gets filtered. Otherwise the sheet fits its content, and scrolls
+   * it when there is too much.
+   */
+  fill?: boolean;
   /** Mounted only while the sheet is open, so its state starts fresh every time. */
   children: React.ReactNode;
 }
@@ -30,13 +34,18 @@ export function BottomSheet({
   visible,
   onClose,
   title,
-  maxHeight,
-  swipeArea = 'sheet',
+  fill = false,
   children,
 }: Props) {
   const { styles } = useThemedStyles(makeStyles);
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const { translateY, panHandlers } = useSwipeToDismiss(onClose);
+  const [viewHeight, setViewHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  // Heights are rounded to pixels, so allow for a small difference.
+  const overflows = contentHeight > viewHeight + 1;
+  // Where the content scrolls, dragging it shouldn't drag the sheet.
+  const swipeAnywhere = !fill && !overflows;
 
   return (
     <Modal
@@ -49,28 +58,38 @@ export function BottomSheet({
       onRequestClose={onClose}
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              maxHeight,
-              paddingBottom: bottom + 16,
-              transform: [{ translateY }],
-            },
-          ]}
-          {...(swipeArea === 'sheet' && panHandlers)}
-          // Claim taps so they don't reach the backdrop and close the sheet.
-          onStartShouldSetResponder={() => true}
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={[styles.container, { paddingTop: top }]}
         >
-          <View
-            style={styles.handleArea}
-            {...(swipeArea === 'handle' && panHandlers)}
+          <PopupSurface
+            fill={fill}
+            style={[
+              styles.sheet,
+              { paddingBottom: bottom + 16, transform: [{ translateY }] },
+            ]}
+            {...(swipeAnywhere && panHandlers)}
           >
-            <View style={styles.handle} />
-          </View>
-          {title !== undefined && <Text style={styles.title}>{title}</Text>}
-          {children}
-        </Animated.View>
+            <View
+              style={styles.handleArea}
+              {...(!swipeAnywhere && panHandlers)}
+            >
+              <View style={styles.handle} />
+            </View>
+            {title !== undefined && <Text style={styles.title}>{title}</Text>}
+            {fill ? (
+              children
+            ) : (
+              <ScrollView
+                scrollEnabled={overflows}
+                onLayout={e => setViewHeight(e.nativeEvent.layout.height)}
+                onContentSizeChange={(_, height) => setContentHeight(height)}
+              >
+                {children}
+              </ScrollView>
+            )}
+          </PopupSurface>
+        </KeyboardAvoidingView>
       </Pressable>
     </Modal>
   );
@@ -78,12 +97,11 @@ export function BottomSheet({
 
 const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
-    backdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.6)',
-      justifyContent: 'flex-end',
-    },
+    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+    container: { flex: 1 },
     sheet: {
+      // Sits at the bottom, but the keyboard can't push it off the top.
+      marginTop: 'auto',
       backgroundColor: colors.surface,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,

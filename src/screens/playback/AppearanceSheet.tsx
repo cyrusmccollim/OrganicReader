@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -40,76 +39,72 @@ export function AppearanceSheet({ visible, onClose }: Props) {
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Appearance">
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionLabel}>Page</Text>
-        <View style={styles.themes}>
-          {READER_THEMES.map(id => {
-            const { label, colors } = READER_PALETTES[id];
-            return (
-              <TouchableOpacity
-                key={id}
+      <Text style={styles.sectionLabel}>Page</Text>
+      <View style={styles.themes}>
+        {READER_THEMES.map(id => {
+          const { label, colors } = READER_PALETTES[id];
+          return (
+            <TouchableOpacity
+              key={id}
+              style={[
+                styles.theme,
+                { backgroundColor: colors.background },
+                appearance.theme === id && styles.themeSelected,
+              ]}
+              onPress={() => updateAppearance({ theme: id })}
+            >
+              <Text style={[styles.themeLabel, { color: colors.textPrimary }]}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <Text style={styles.sectionLabel}>Text size</Text>
+      <View style={styles.sizeRow}>
+        <TouchableOpacity
+          accessibilityLabel="Smaller text"
+          style={styles.sizeButton}
+          onPress={() => resize(-step)}
+        >
+          <TextFontIcon size={16} color={theme.colors.textPrimary} />
+        </TouchableOpacity>
+        <View style={styles.sizeTrack}>
+          <View style={[styles.sizeFill, { width: `${fill}%` }]} />
+        </View>
+        <TouchableOpacity
+          accessibilityLabel="Larger text"
+          style={styles.sizeButton}
+          onPress={() => resize(step)}
+        >
+          <TextFontIcon size={24} color={theme.colors.textPrimary} />
+        </TouchableOpacity>
+      </View>
+
+      <Text style={styles.sectionLabel}>Font</Text>
+      <View style={styles.fonts}>
+        {FONTS.map(font => {
+          const isSelected = appearance.fontStyle === font;
+          return (
+            <TouchableOpacity
+              key={font}
+              style={[styles.font, isSelected && styles.fontSelected]}
+              onPress={() => updateAppearance({ fontStyle: font })}
+            >
+              <Text
                 style={[
-                  styles.theme,
-                  { backgroundColor: colors.background },
-                  appearance.theme === id && styles.themeSelected,
+                  styles.fontPreview,
+                  { fontFamily: FONT_FAMILIES[font] },
                 ]}
-                onPress={() => updateAppearance({ theme: id })}
               >
-                <Text
-                  style={[styles.themeLabel, { color: colors.textPrimary }]}
-                >
-                  {label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <Text style={styles.sectionLabel}>Text size</Text>
-        <View style={styles.sizeRow}>
-          <TouchableOpacity
-            accessibilityLabel="Smaller text"
-            style={styles.sizeButton}
-            onPress={() => resize(-step)}
-          >
-            <TextFontIcon size={16} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-          <View style={styles.sizeTrack}>
-            <View style={[styles.sizeFill, { width: `${fill}%` }]} />
-          </View>
-          <TouchableOpacity
-            accessibilityLabel="Larger text"
-            style={styles.sizeButton}
-            onPress={() => resize(step)}
-          >
-            <TextFontIcon size={24} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-        </View>
-
-        <Text style={styles.sectionLabel}>Font</Text>
-        <View style={styles.fonts}>
-          {FONTS.map(font => {
-            const isSelected = appearance.fontStyle === font;
-            return (
-              <TouchableOpacity
-                key={font}
-                style={[styles.font, isSelected && styles.fontSelected]}
-                onPress={() => updateAppearance({ fontStyle: font })}
-              >
-                <Text
-                  style={[
-                    styles.fontPreview,
-                    { fontFamily: FONT_FAMILIES[font] },
-                  ]}
-                >
-                  Aa
-                </Text>
-                <Text style={styles.fontLabel}>{font}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </ScrollView>
+                Aa
+              </Text>
+              <Text style={styles.fontLabel}>{font}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </BottomSheet>
   );
 }
