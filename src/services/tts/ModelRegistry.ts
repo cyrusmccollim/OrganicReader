@@ -67,9 +67,21 @@ function assetsFor(entry: TTSModelEntry): Asset[] {
   return assets;
 }
 
-async function isInstalled({ kind, path }: Asset): Promise<boolean> {
-  if (!(await RNFS.exists(path))) return false;
-  return kind === 'file' || (await RNFS.readDir(path)).length > 0;
+/**
+ * Written once an asset is completely installed. Finding the asset itself is not
+ * enough: it may have been cut short, and the native engine aborts the whole app
+ * when it loads a damaged file.
+ */
+function completionMarker({ path }: Asset): string {
+  return `${path}.complete`;
+}
+
+async function isInstalled(asset: Asset): Promise<boolean> {
+  const found = await Promise.all([
+    RNFS.exists(asset.path),
+    RNFS.exists(completionMarker(asset)),
+  ]);
+  return found.every(Boolean);
 }
 
 async function missingAssets(entry: TTSModelEntry): Promise<Asset[]> {
@@ -78,7 +90,8 @@ async function missingAssets(entry: TTSModelEntry): Promise<Asset[]> {
   return assets.filter((_, i) => !installed[i]);
 }
 
-function removeFile(path: string): Promise<void> {
+/** Removes a file, or a directory with its contents. */
+function remove(path: string): Promise<void> {
   return RNFS.unlink(path).catch(() => {}); // usually just absent
 }
 
@@ -136,22 +149,23 @@ class InstallJob {
 
   private async install(asset: Asset, onProgress: ProgressListener) {
     const directory = asset.path.slice(0, asset.path.lastIndexOf('/'));
-    // Download under a temporary name so an interrupted file never looks installed.
     const download = `${asset.path}.part`;
     await RNFS.mkdir(directory);
 
     try {
       await this.download(asset, download, onProgress);
+      await remove(asset.path); // incomplete, or it wouldn't be installed again
       if (asset.kind === 'zippedDirectory') {
         await unzip(download, directory);
-        if (!(await isInstalled(asset))) {
+        if (!(await RNFS.exists(asset.path))) {
           throw new Error(`${asset.url} did not contain ${asset.path}`);
         }
       } else {
         await RNFS.moveFile(download, asset.path);
       }
+      await RNFS.writeFile(completionMarker(asset), '', 'utf8');
     } finally {
-      await removeFile(download);
+      await remove(download);
     }
   }
 
@@ -165,12 +179,16 @@ class InstallJob {
     const fromUrl = await resolveRedirects(url);
     this.throwIfCancelled();
 
+    let expectedSize = 0; // unknown for some servers
     const { jobId, promise } = RNFS.downloadFile({
       fromUrl,
       toFile,
       progressInterval: 500,
       connectionTimeout: 30_000,
       readTimeout: 120_000,
+      begin: ({ contentLength }) => {
+        expectedSize = contentLength;
+      },
       progress: ({ bytesWritten, contentLength }) => {
         if (contentLength > 0) onProgress(bytesWritten / contentLength);
       },
@@ -187,6 +205,11 @@ class InstallJob {
     const { size } = await RNFS.stat(toFile);
     if (size < minBytes) {
       throw new Error(`Download too small (${size} bytes) for ${url}`);
+    }
+    if (size < expectedSize) {
+      throw new Error(
+        `Download cut short (${size}/${expectedSize}) for ${url}`,
+      );
     }
   }
 

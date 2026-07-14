@@ -11,6 +11,9 @@ const THAI = /[\u0E00-\u0E7F]/;
 const UKRAINIAN_MARKERS = /[\u0456\u0457\u0454\u0491]/;
 
 // Common function words per language - we check the most frequent ones
+// Includes words that other lists share with English, so that they cancel out.
+const EN_WORDS =
+  /\b(the|and|in|an|on|for|do|as|at|to|that|this|with|are|it|from|by|not|have|you|they|which|were|be|has|would)\b/gi;
 const FR_WORDS =
   /\b(le|la|les|de|du|un|une|des|et|est|en|qui|que|pour|dans|sur|au|ou|ne|pas|je|tu|il|nous|vous|ils)\b/gi;
 const DE_WORDS =
@@ -24,7 +27,7 @@ const PT_WORDS =
   /\b(uma|para|com|por|sua|como|mas|não|este|esta|isso|mais|tem|são|ele|ela|nos|você|muito|depois|quando|porque|também|ainda|já)\b/gi;
 // Distinctively Dutch words that don't heavily overlap with English/German
 const NL_WORDS =
-  /\b(zijn|hebben|worden|kunnen|mogen|moeten|zij|hun|hen|jullie|mensen|dag|week|jaar|maar|ook|heel|gewoon|eigenlijk|misschien|heb|heeft|had|waren|wordt)\b/gi;
+  /\b(het|een|van|niet|voor|zijn|hebben|worden|kunnen|mogen|moeten|zij|hun|hen|jullie|mensen|dag|week|jaar|maar|ook|heel|gewoon|eigenlijk|misschien|heb|heeft|had|waren|wordt)\b/gi;
 const PL_WORDS =
   /\b(jest|nie|tak|jak|ale|dla|przez|między|przed|które|który|która|tego|przy|jego|jej|ich|oraz|jako|więcej|może|czy|się|co|na|po|ze|do)\b/gi;
 const TR_WORDS =
@@ -61,6 +64,7 @@ export function detectLanguage(text: string): string {
 
   // Latin-based language scoring
   const scores: Record<string, number> = {
+    en: countMatches(sample, EN_WORDS),
     fr: countMatches(sample, FR_WORDS),
     de: countMatches(sample, DE_WORDS),
     es: countMatches(sample, ES_WORDS),

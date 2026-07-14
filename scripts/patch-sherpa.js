@@ -16,7 +16,7 @@ function patchAndroid() {
   if (src.includes('currentSpeakerId')) { console.log('patch-sherpa: android already patched'); return; }
 
   src = src.replace(
-    /\/\/ Initialize TTS and Audio Player[\s\S]*?fun initializeTTS\(sampleRate: Double, channels: Int, modelId: String(?:, promise: Promise)?\) \{[\s\S]*?(?:promise\.resolve\(null\)\s*\} catch \(e: Exception\) \{\s*promise\.reject\("INIT_ERROR", e\.message \?\: "TTS initialization failed"\)\s*\}\s*\}\s*\}|realTimeAudioPlayer\?\.start\(\)\s*\n\s*\})/,
+    /\/\/ Initialize TTS and Audio Player[\s\S]*?fun initializeTTS\(sampleRate: Double, channels: Int, modelId: String(?:, promise: Promise)?\) \{[\s\S]*?(?:promise\.resolve\(null\)\s*\} catch \(e: Exception\) \{\s*promise\.reject\("INIT_ERROR", e\.message \?: "TTS initialization failed"\)\s*\}\s*\}\s*\}|realTimeAudioPlayer\?\.start\(\)\s*\n\s*\})/,
     `// Initialize TTS and Audio Player -- runs on background thread to avoid blocking the JS bridge
     @ReactMethod
     fun initializeTTS(sampleRate: Double, channels: Int, modelId: String, promise: Promise) {

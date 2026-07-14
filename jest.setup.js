@@ -70,17 +70,42 @@ jest.mock('react-native-fs', () => {
       files.delete(from);
     }),
     unlink: jest.fn(async path => {
-      if (!files.delete(path)) throw new Error(`ENOENT: ${path}`);
+      const removed = [...files.keys()].filter(
+        file => file === path || file.startsWith(`${path}/`),
+      );
+      if (removed.length === 0) throw new Error(`ENOENT: ${path}`);
+      removed.forEach(file => files.delete(file));
     }),
     downloadFile: jest.fn(),
     stopDownload: jest.fn(),
   };
 });
 
-jest.mock('react-native-sherpa-onnx-offline-tts', () => ({
-  __esModule: true,
-  default: { initialize: jest.fn(async () => {}), generateAndSave: jest.fn() },
-}));
+// The real engine kills the whole app when a voice file is missing or damaged,
+// which no JavaScript can catch. Here it throws, and marks the crash for tests.
+// A file is damaged when its contents start with "PARTIAL".
+jest.mock('react-native-sherpa-onnx-offline-tts', () => {
+  const { files } = require('react-native-fs');
+  const isIntact = path => {
+    const contents = [...files.keys()]
+      .filter(file => file === path || file.startsWith(`${path}/`))
+      .map(file => files.get(file));
+    return contents.length > 0 && !contents.some(c => c.startsWith('PARTIAL'));
+  };
+  const engine = {
+    crashed: false,
+    generateAndSave: jest.fn(),
+    initialize: jest.fn(async config => {
+      const { speakerId: _, ...paths } = JSON.parse(config);
+      const damaged = Object.values(paths).filter(p => p && !isIntact(p));
+      if (damaged.length > 0) {
+        engine.crashed = true;
+        throw new Error(`The app crashed loading ${damaged.join(', ')}`);
+      }
+    }),
+  };
+  return { __esModule: true, default: engine };
+});
 jest.mock('react-native-zip-archive', () => ({ unzip: jest.fn() }));
 jest.mock('react-native-image-picker', () => ({
   launchImageLibrary: jest.fn(),

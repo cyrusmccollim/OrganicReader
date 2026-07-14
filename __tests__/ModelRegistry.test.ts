@@ -7,7 +7,7 @@ import {
   ensureModel,
   listDownloadedModels,
 } from '../src/services/tts/ModelRegistry';
-import { files, flush } from './helpers/speech';
+import { engineCrashed, files, flush } from './helpers/speech';
 
 const english = findModel('en');
 const french = findModel('fr');
@@ -15,14 +15,28 @@ const mei = ALL_MODELS.find(voice => voice.voiceLabel === 'Mei Lin')!;
 const download = RNFS.downloadFile as jest.Mock;
 const noProgress = () => {};
 
-/** Completes downloads immediately, except URLs matching `stall`. */
-function fakeDownloads({ stall }: { stall?: RegExp } = {}) {
+const MODELS = '/docs/tts-models';
+const downloadedNames = () =>
+  download.mock.calls.map(([{ fromUrl }]) =>
+    fromUrl.replace('?final', '').split('/').pop(),
+  );
+
+/**
+ * Completes downloads immediately, except URLs matching `stall`, which hang, and
+ * `cutShort`, which end early without an error.
+ */
+function fakeDownloads({
+  stall,
+  cutShort,
+}: { stall?: RegExp; cutShort?: RegExp } = {}) {
   const rejecters = new Map<number, (e: Error) => void>();
   let nextId = 1;
-  download.mockImplementation(({ fromUrl, toFile, progress }) => {
+  download.mockImplementation(({ fromUrl, toFile, begin, progress }) => {
     const jobId = nextId++;
     const promise = new Promise((resolve, reject) => {
-      files.set(toFile, 'x'.repeat(1_000_000));
+      const partial = stall?.test(fromUrl) || cutShort?.test(fromUrl);
+      begin?.({ contentLength: partial ? 60_000_000 : 1_000_000 });
+      files.set(toFile, (partial ? 'PARTIAL' : '').padEnd(1_000_000, 'x'));
       if (stall?.test(fromUrl)) {
         rejecters.set(jobId, reject);
       } else {
@@ -83,10 +97,7 @@ it('falls back to the original URL when redirects cannot be resolved', async () 
 
 it('installs every file a Melo voice needs', async () => {
   await ensureModel(mei, noProgress);
-  const names = download.mock.calls.map(([{ fromUrl }]) =>
-    fromUrl.replace('?final', '').split('/').pop(),
-  );
-  expect(names).toEqual([
+  expect(downloadedNames()).toEqual([
     'model.onnx',
     'tokens.txt',
     'lexicon.txt',
@@ -109,9 +120,37 @@ it('resumes an interrupted install with only the missing files', async () => {
   download.mockClear();
   fakeDownloads();
   await ensureModel(english, noProgress);
-  expect(
-    download.mock.calls.map(([{ fromUrl }]) => fromUrl),
-  ).not.toContainEqual(expect.stringContaining('.onnx'));
+  expect(downloadedNames()).toEqual(['tokens.txt', 'espeak-ng-data.zip']);
+});
+
+describe('damaged files, which would crash the app if loaded', () => {
+  afterEach(() => expect(engineCrashed()).toBe(false));
+
+  it('replaces a model that an earlier version left cut short', async () => {
+    const model = `${MODELS}/${english.voiceDirName}/${english.modelOnnxName}`;
+    files.set(model, 'PARTIAL');
+    expect(await listDownloadedModels()).toEqual([]);
+
+    await ensureModel(english, noProgress);
+    expect(downloadedNames()).toContain(english.modelOnnxName);
+    expect(files.get(model)).not.toContain('PARTIAL');
+  });
+
+  it('replaces voice data whose unzipping was interrupted', async () => {
+    files.set(`${MODELS}/espeak-ng-data/leftover`, 'PARTIAL');
+    await ensureModel(english, noProgress);
+    expect(files.has(`${MODELS}/espeak-ng-data/leftover`)).toBe(false);
+  });
+
+  it('rejects a download that ends early, and recovers on the next try', async () => {
+    fakeDownloads({ cutShort: /onnx/ });
+    await expect(ensureModel(french, noProgress)).rejects.toThrow('cut short');
+    expect(await listDownloadedModels()).toEqual([]);
+
+    fakeDownloads();
+    await ensureModel(french, noProgress);
+    expect(await listDownloadedModels()).toEqual([french]);
+  });
 });
 
 it('joins an install of the same voice and replaces one of another', async () => {

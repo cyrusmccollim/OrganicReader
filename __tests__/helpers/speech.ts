@@ -6,6 +6,10 @@ import { act } from 'react-test-renderer';
 /** The in-memory filesystem's contents. See jest.setup.js. */
 export const files = (RNFS as unknown as { files: Map<string, string> }).files;
 
+/** Whether the voice engine was given a damaged file, which kills the real app. */
+export const engineCrashed = () =>
+  (TTSManager as unknown as { crashed: boolean }).crashed;
+
 /** A 44-byte WAV header, in base64, describing `durationMs` of audio. */
 export function wavHeader(durationMs: number): string {
   const view = new DataView(new ArrayBuffer(44));

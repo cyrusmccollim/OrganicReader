@@ -11,7 +11,7 @@ import App from '../../App';
 import { findModel } from '../../src/config/ttsModels';
 import { StorageKeys } from '../../src/services/StorageKeys';
 import { DocumentType } from '../../src/types';
-import { files, flush } from './speech';
+import { engineCrashed, files, flush } from './speech';
 
 export const DOCS = '/docs/OrganicReader/documents';
 const VOICE = findModel('en');
@@ -21,11 +21,19 @@ let app: ReactTestRenderer;
 
 export const root = () => app.root;
 
+export const VOICE_DIR = `/docs/tts-models/${VOICE.voiceDirName}`;
+
 function installVoice() {
-  const directory = `/docs/tts-models/${VOICE.voiceDirName}`;
-  files.set(`${directory}/${VOICE.modelOnnxName}`, '');
-  files.set(`${directory}/tokens.txt`, '');
-  files.set('/docs/tts-models/espeak-ng-data/data', '');
+  const espeak = '/docs/tts-models/espeak-ng-data';
+  files.set(`${espeak}/data`, '');
+  for (const path of [
+    `${VOICE_DIR}/${VOICE.modelOnnxName}`,
+    `${VOICE_DIR}/tokens.txt`,
+    espeak,
+  ]) {
+    if (path !== espeak) files.set(path, '');
+    files.set(`${path}.complete`, '');
+  }
 }
 
 export async function launch({
@@ -86,6 +94,7 @@ export function setUpApp() {
     installVoice();
   });
   afterEach(async () => {
+    expect(engineCrashed()).toBe(false);
     await act(async () => app.unmount());
     jest.useRealTimers();
   });
