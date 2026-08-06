@@ -5,6 +5,7 @@
   "scripts": {
     "android": "react-native run-android",
     "lint": "eslint .",
+    "smoke:android": "node scripts/smoke-android.js",
     "start": "react-native start",
     "test": "jest",
     "postinstall": "node scripts/patch-sherpa.js"

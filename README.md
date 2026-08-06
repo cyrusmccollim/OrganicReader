@@ -37,7 +37,7 @@ Import a PDF, EPUB, DOCX, or TXT, then read it or listen to it. The TTS engine r
 
 `loadDocumentText` turns a document of any type into one plain-text string, which the viewer, search and speech all index into. For speech, `segmentText` splits it into sentences and `SpeechQueue` synthesizes WAV clips a few sentences ahead of playback, deleting each once spoken. `ModelRegistry` downloads voices and loads them into the engine; `TTSContext` ties these together for the UI. Speed control is handled at the player layer so generation is fast regardless of playback speed.
 
-Run `npm test`, `npm run lint` and `npx tsc --noEmit` to check a change.
+Run `npm test`, `npm run lint` and `npx tsc --noEmit` to check a change. Before a release, start an Android emulator and run `npm run smoke:android`: it opens and plays every document type with the real voice engine. It clears the app's data on that emulator.
 
 ## Status
 
