@@ -53,12 +53,15 @@ jest.mock('react-native-fs', () => {
     mkdir: jest.fn(async path => {
       directories.add(path);
     }),
-    readDir: jest.fn(async path =>
-      [...files.keys()].filter(file => file.startsWith(`${path}/`)),
-    ),
+    readDir: jest.fn(async path => {
+      const names = [...files.keys()]
+        .filter(file => file.startsWith(`${path}/`))
+        .map(file => file.slice(path.length + 1).split('/')[0]);
+      return [...new Set(names)].map(name => ({ name }));
+    }),
     readFile: jest.fn(async path => read(path)),
     read: jest.fn(async path => read(path)),
-    stat: jest.fn(async path => ({ size: read(path).length })),
+    stat: jest.fn(async path => ({ size: read(path).length, mtime: 0 })),
     writeFile: jest.fn(async (path, data) => {
       files.set(path, data);
     }),

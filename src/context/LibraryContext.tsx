@@ -47,6 +47,7 @@ const EMPTY_LIBRARY: Library = {
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [library, setLibrary] = useState(EMPTY_LIBRARY);
   const latest = useRef(library);
+  const loaded = useRef(false);
 
   /** Every change goes through here: memory and storage move together, in order. */
   const commit = useCallback((change: (current: Library) => Library) => {
@@ -57,6 +58,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     loadLibrary().then(stored => {
+      // Fast Refresh runs this effect again, when it is all in memory already.
+      if (loaded.current) return;
+      loaded.current = true;
       if (latest.current === EMPTY_LIBRARY) {
         // Don't write back what was just read: if the read failed, that would
         // replace the user's library with an empty one.

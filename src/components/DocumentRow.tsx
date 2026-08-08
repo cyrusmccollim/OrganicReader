@@ -3,9 +3,10 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
 import { LibraryFile } from '../types';
+import { DocumentCover } from './DocumentCover';
 
 interface Props {
-  file: Pick<LibraryFile, 'name' | 'type'>;
+  file: Pick<LibraryFile, 'name' | 'type' | 'uri'>;
   /** Follows the file type, e.g. "Opened 5m ago". */
   detail?: string;
   /** Shows a progress bar for this fraction (0–1). */
@@ -32,11 +33,7 @@ export function DocumentRow({
       onPress={onPress}
       disabled={!onPress}
     >
-      <View style={styles.cover}>
-        <Text style={styles.initial}>
-          {file.name.trim().charAt(0).toUpperCase()}
-        </Text>
-      </View>
+      <DocumentCover file={file} height={64} />
       <View style={styles.info}>
         <Text style={styles.name} numberOfLines={1}>
           {file.name}
@@ -66,18 +63,6 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       gap: spacing.md,
       paddingVertical: spacing.md,
     },
-    // A closed book, seen from the front: square at the spine, round at the edge.
-    cover: {
-      width: 42,
-      height: 56,
-      borderRadius: 3,
-      borderTopRightRadius: 6,
-      borderBottomRightRadius: 6,
-      backgroundColor: `${colors.primary}26`,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    initial: { fontSize: 20, fontWeight: '700', color: colors.primary },
     info: { flex: 1, gap: 2 },
     name: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
     detail: { fontSize: 13, color: colors.textSecondary },

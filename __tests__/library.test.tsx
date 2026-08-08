@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Fragment, StrictMode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, create } from 'react-test-renderer';
 import { LibraryProvider, useLibrary } from '../src/context/LibraryContext';
@@ -27,14 +27,17 @@ function Probe() {
   return null;
 }
 
-async function mount(stored: LibraryFile[]) {
+async function mount(stored: LibraryFile[], { strict = false } = {}) {
+  const Wrapper = strict ? StrictMode : Fragment;
   await AsyncStorage.setItem(StorageKeys.LIBRARY, JSON.stringify(stored));
   for (const { id } of stored) disk.set(`${DOCS}/${id}.txt`, id);
   await act(async () => {
     create(
-      <LibraryProvider>
-        <Probe />
-      </LibraryProvider>,
+      <Wrapper>
+        <LibraryProvider>
+          <Probe />
+        </LibraryProvider>
+      </Wrapper>,
     );
   });
   await flush();
@@ -61,6 +64,19 @@ it('never saves over the library when reading it fails', async () => {
   expect(library.files).toEqual([]);
   expect(await saved(StorageKeys.LIBRARY)).toHaveLength(1);
   warn.mockRestore();
+});
+
+// Fast Refresh and StrictMode both run the loading effect a second time.
+it('does not duplicate the library when it is loaded twice', async () => {
+  await mount([makeFile('a'), makeFile('b')], { strict: true });
+  await act(async () => library.markOpened('a'));
+  expect(ids(library.files)).toEqual(['a', 'b']);
+  expect(ids(await saved(StorageKeys.LIBRARY))).toEqual(['a', 'b']);
+});
+
+it('repairs a library that was saved with duplicates', async () => {
+  await mount(['a', 'b', 'a', 'b'].map(id => makeFile(id)));
+  expect(ids(library.files)).toEqual(['a', 'b']);
 });
 
 it('applies changes made in the same tick, in memory and in storage', async () => {

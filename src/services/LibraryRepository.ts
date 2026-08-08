@@ -5,6 +5,7 @@ import { dayKey } from '../utils/formatDate';
 import { pathToUri, uriToPath } from '../utils/fileUri';
 import { loadJson, saveJson } from './jsonStore';
 import { StorageKeys } from './StorageKeys';
+import { removeThumbnail } from './thumbnails';
 
 export interface Library {
   files: LibraryFile[];
@@ -50,6 +51,7 @@ export async function deleteFromDisk(files: LibraryFile[]): Promise<void> {
       try {
         const path = uriToPath(uri);
         if (await RNFS.exists(path)) await RNFS.unlink(path);
+        await removeThumbnail(uri);
       } catch (error) {
         console.warn('File deletion failed:', error);
       }
@@ -71,6 +73,11 @@ async function isOnDisk({ uri }: LibraryFile): Promise<boolean> {
   return !uri || RNFS.exists(uriToPath(uri));
 }
 
+/** A bug once saved libraries with every entry repeated. */
+function withoutRepeats<T extends LibraryFile>(files: T[]): T[] {
+  return [...new Map(files.map(file => [file.id, file])).values()];
+}
+
 export async function loadLibrary(): Promise<Library> {
   const [storedFiles, storedDeleted, storedDays] = await Promise.all([
     loadJson<LibraryFile[]>(StorageKeys.LIBRARY),
@@ -78,7 +85,7 @@ export async function loadLibrary(): Promise<Library> {
     loadJson<string[]>(StorageKeys.READING_DAYS),
   ]);
 
-  const files = (storedFiles ?? []).map(file => ({
+  const files = withoutRepeats(storedFiles ?? []).map(file => ({
     ...reanchor(file),
     // Early versions had no bookmarks, and stored a number like "#3" as the date.
     bookmarks: file.bookmarks ?? [],
@@ -88,7 +95,7 @@ export async function loadLibrary(): Promise<Library> {
 
   return {
     files: files.filter((_, i) => present[i]),
-    deletedFiles: (storedDeleted ?? []).map(reanchor),
+    deletedFiles: withoutRepeats(storedDeleted ?? []).map(reanchor),
     // Until days were recorded, each file's last opening is all that is known.
     readingDays:
       storedDays ??
