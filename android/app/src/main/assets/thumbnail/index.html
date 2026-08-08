@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<!-- Shows the first page of a document for WebPageRenderer to draw. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #fff;
+        color: #000;
+      }
+      .text {
+        margin: 0;
+        padding: 80px 72px;
+        font: 26px/1.5 sans-serif;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .cover {
+        display: block;
+        width: 100%;
+      }
+      /* Books have no page size, so this is about what an e-reader shows. */
+      .chapter {
+        box-sizing: border-box;
+        width: 816px;
+        height: 1088px;
+        padding: 56px;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      const PAGE_WIDTH = 816;
+      const LETTER_HEIGHT = 1056;
+
+      /** Word draws bullets with Symbol and Wingdings, which Android lacks. */
+      const BULLETS = {
+        '\uf0a7': '▪',
+        '\uf0a8': '◻',
+        '\uf0d8': '➢',
+        '\uf0e0': '→',
+        '\uf0fc': '✓',
+      };
+
+      /**
+       * A section usually starts a new page. docx-preview relies on a hint that
+       * only Word saves, so say it in a way that it always understands.
+       */
+      const breakBetweenSections = body => {
+        const sections = body.children
+          .map((paragraph, i) => ({ props: paragraph.sectionProps, end: i }))
+          .filter(({ props }) => props);
+        sections.forEach(({ end }, i) => {
+          const next = sections[i + 1]?.props ?? body.props;
+          const start = body.children[end + 1];
+          if (start && next?.type !== 'continuous')
+            start.pageBreakBefore = true;
+        });
+      };
+
+      const load = async path => {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`Not found: ${path}`);
+        return response;
+      };
+      const loadXml = async path =>
+        new DOMParser().parseFromString(
+          await (await load(path)).text(),
+          'application/xml',
+        );
+      const loadScript = src => show('script', { src });
+
+      /** Adds an element and waits for it to load. */
+      const show = (tag, properties) =>
+        new Promise((resolve, reject) => {
+          const element = Object.assign(
+            document.createElement(tag),
+            properties,
+          );
+          element.onload = () => resolve(element);
+          element.onerror = () => {
+            element.remove();
+            reject(new Error(`Could not load ${properties.src}`));
+          };
+          document.body.append(element);
+        });
+
+      /** Each shows a first page and resolves to its height. */
+      const FORMATS = {
+        async TXT() {
+          const text = await (await load('/document')).text();
+          const page = document.createElement('pre');
+          page.className = 'text';
+          page.textContent = text.slice(0, 5000);
+          document.body.append(page);
+          return LETTER_HEIGHT;
+        },
+
+        async EPUB() {
+          const container = await loadXml('/entry/META-INF/container.xml');
+          const packagePath = container
+            .getElementsByTagNameNS('*', 'rootfile')[0]
+            .getAttribute('full-path');
+          const packageUrl = new URL(`/entry/${packagePath}`, location.href);
+          const book = await loadXml(packageUrl);
+
+          const all = tag => [...book.getElementsByTagNameNS('*', tag)];
+          const has = (item, name, pattern) =>
+            pattern.test(item.getAttribute(name) ?? '');
+          const urlOf = item =>
+            new URL(item.getAttribute('href'), packageUrl).href;
+          const findItem = id =>
+            all('item').find(item => item.getAttribute('id') === id);
+
+          // EPUB 3 marks the cover on the item itself; EPUB 2 in the metadata.
+          const cover =
+            all('item').find(item => has(item, 'properties', /cover-image/)) ??
+            findItem(
+              all('meta')
+                .find(meta => meta.getAttribute('name') === 'cover')
+                ?.getAttribute('content'),
+            );
+          if (cover && has(cover, 'media-type', /^image\//)) {
+            try {
+              const image = await show('img', {
+                className: 'cover',
+                src: urlOf(cover),
+              });
+              return image.getBoundingClientRect().height;
+            } catch {
+              // Listed but missing. The first chapter will do.
+            }
+          }
+
+          const first = all('itemref')
+            .map(itemref => findItem(itemref.getAttribute('idref')))
+            .find(item => item && !has(item, 'properties', /\bnav\b/));
+          if (!first) throw new Error('The book is empty');
+          const chapter = document.createElement('iframe');
+          chapter.className = 'chapter';
+          chapter.sandbox = 'allow-same-origin'; // so no scripts
+          chapter.scrolling = 'no';
+          chapter.src = urlOf(first);
+          await new Promise(resolve => {
+            chapter.onload = resolve;
+            document.body.append(chapter);
+          });
+          chapter.contentDocument.documentElement.style?.setProperty(
+            'zoom',
+            '1.7',
+          );
+          return chapter.getBoundingClientRect().height;
+        },
+
+        async DOCX() {
+          await loadScript('/thumbnail/jszip.min.js');
+          await loadScript('/thumbnail/docx-preview.min.js');
+          const pages = document.createElement('div');
+          document.body.append(pages);
+          const options = {
+            inWrapper: false,
+            ignoreLastRenderedPageBreak: false, // break pages where Word did
+            renderAltChunks: false, // these embed whole web pages
+          };
+          const word = await docx.parseAsync(
+            await (await load('/document')).blob(),
+            options,
+          );
+          breakBetweenSections(word.documentPart.body);
+          pages.append(...(await docx.renderDocument(word, options)));
+
+          for (const style of pages.querySelectorAll('style')) {
+            style.textContent = style.textContent.replace(
+              /[\uf000-\uf0ff]/g,
+              symbol => BULLETS[symbol] ?? '•',
+            );
+          }
+
+          const [page, ...rest] = pages.querySelectorAll('section.docx');
+          rest.forEach(section => section.remove());
+          await Promise.all(
+            [...page.querySelectorAll('img')]
+              .filter(image => !image.complete)
+              .map(
+                image =>
+                  new Promise(resolve => {
+                    image.onload = image.onerror = resolve;
+                  }),
+              ),
+          );
+
+          // The page grows when its text doesn't fit; the paper doesn't.
+          const paperHeight =
+            parseFloat(getComputedStyle(page).minHeight) || LETTER_HEIGHT;
+          const scale = PAGE_WIDTH / page.offsetWidth;
+          page.style.transformOrigin = '0 0';
+          page.style.transform = `scale(${scale})`;
+          return paperHeight * scale;
+        },
+      };
+
+      FORMATS[location.search.slice(1)]()
+        .then(height => document.fonts.ready.then(() => Host.ready(height)))
+        .catch(error => Host.fail(String(error)));
+    </script>
+  </body>
+</html>

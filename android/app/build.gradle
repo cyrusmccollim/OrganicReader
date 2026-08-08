@@ -107,6 +107,16 @@ android {
     }
 }
 
+// Lays out Word documents for their thumbnails. See assets/thumbnail/index.html.
+def thumbnailAssets = layout.buildDirectory.dir("generated/thumbnailAssets")
+def copyThumbnailScripts = tasks.register("copyThumbnailScripts", Copy) {
+    from("../../node_modules/jszip/dist/jszip.min.js")
+    from("../../node_modules/docx-preview/dist/docx-preview.min.js")
+    into(thumbnailAssets.map { it.dir("thumbnail") })
+}
+android.sourceSets.main.assets.srcDir(thumbnailAssets)
+tasks.named("preBuild") { dependsOn(copyThumbnailScripts) }
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
