@@ -121,7 +121,7 @@ function AppContent() {
   const renderScreen = () => {
     switch (route.name) {
       case 'home':
-        return <HomeScreen onOpenFile={openFile} onImport={handleImport} />;
+        return <HomeScreen onOpenFile={openFile} />;
       case 'library':
         return <LibraryScreen onOpenFile={openFile} />;
       case 'settings':
@@ -154,6 +154,7 @@ function AppContent() {
   return (
     <ReaderTheme active={route.name === 'playback'}>
       <Shell
+        underStatusBar={route.name === 'home'}
         navigation={
           tab && (
             <NavigationBar
@@ -187,9 +188,12 @@ function AppContent() {
 }
 
 function Shell({
+  underStatusBar,
   navigation,
   children,
 }: {
+  /** The screen reaches the top, and handles the inset there itself. */
+  underStatusBar: boolean;
   /** Reaches the bottom of the screen, so it handles the inset there itself. */
   navigation?: React.ReactNode;
   children: React.ReactNode;
@@ -198,7 +202,7 @@ function Shell({
   const { bottom } = useSafeAreaInsets();
   return (
     <SafeAreaView
-      edges={['top', 'left', 'right']}
+      edges={underStatusBar ? ['left', 'right'] : ['top', 'left', 'right']}
       style={[styles.fill, { backgroundColor: theme.colors.background }]}
     >
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />

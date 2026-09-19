@@ -6,153 +6,180 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { DocumentRow } from '../components/DocumentRow';
-import { ScreenTitle } from '../components/ScreenTitle';
-import { IMPORT_SOURCES, ImportSource } from '../config/importSources';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DocumentCover } from '../components/DocumentCover';
+import { StreakGarden } from '../components/StreakGarden';
 import { useLibrary } from '../context/LibraryContext';
 import { Theme } from '../theme';
 import { useThemedStyles } from '../ThemeContext';
 import { LibraryFile } from '../types';
 import { formatTimeAgo } from '../utils/formatDate';
-import { plural } from '../utils/plural';
-import { calculateStreak, getWeekActivity } from '../utils/readingStats';
 
-const WEEK_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const SHELF_LENGTH = 10;
+const SHELF_COVER_HEIGHT = 120;
 
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
+/** When a file was last opened or, failing that, added. */
+const lastTouched = (file: LibraryFile) =>
+  file.lastOpenedAt ?? file.dateAdded ?? '';
 
 interface Props {
   onOpenFile: (file: LibraryFile) => void;
-  onImport: (source: ImportSource) => void;
 }
 
-export function HomeScreen({ onOpenFile, onImport }: Props) {
-  const { theme, styles } = useThemedStyles(makeStyles);
-  const { colors } = theme;
+/** Reaches the top of the screen, so it handles the inset there itself. */
+export function HomeScreen({ onOpenFile }: Props) {
+  const { styles } = useThemedStyles(makeStyles);
   const { files, readingDays } = useLibrary();
+  const { top } = useSafeAreaInsets();
 
   // ISO timestamps sort chronologically as plain strings.
-  const [latest] = files
-    .filter(file => file.lastOpenedAt)
-    .sort((a, b) => (a.lastOpenedAt! < b.lastOpenedAt! ? 1 : -1));
-  const streak = calculateStreak(readingDays);
-  const finished = files.filter(({ progress }) => progress >= 1).length;
+  const recent = [...files].sort((a, b) =>
+    lastTouched(a) < lastTouched(b) ? 1 : -1,
+  );
+  const current = recent.find(
+    ({ lastOpenedAt, progress }) => lastOpenedAt && progress < 1,
+  );
+  const shelf = recent.filter(file => file !== current).slice(0, SHELF_LENGTH);
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <ScreenTitle title={getGreeting()} />
+    <View style={[styles.container, { paddingTop: top }]}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <StreakGarden readingDays={readingDays} />
 
-      {latest && (
-        <>
-          <Text style={styles.sectionTitle}>Continue reading</Text>
-          <View style={styles.card}>
-            <DocumentRow
-              file={latest}
-              detail={`Opened ${formatTimeAgo(latest.lastOpenedAt!)}`}
-              progress={latest.progress}
-              onPress={() => onOpenFile(latest)}
+        {current && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Continue reading</Text>
+            <CurrentDocument
+              file={current}
+              onPress={() => onOpenFile(current)}
             />
           </View>
-        </>
-      )}
+        )}
 
-      <Text style={styles.sectionTitle}>Add a document</Text>
-      <View style={styles.importRow}>
-        {IMPORT_SOURCES.map(({ id, label, shortLabel, Icon }) => (
-          <TouchableOpacity
-            key={id}
-            accessibilityLabel={label}
-            style={styles.importButton}
-            activeOpacity={0.7}
-            onPress={() => onImport(id)}
-          >
-            <Icon size={24} color={colors.primary} />
-            <Text style={styles.importLabel}>{shortLabel}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+        {shelf.length > 0 && (
+          <View>
+            <Text style={[styles.sectionTitle, styles.inset]}>Recent</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.shelf}
+            >
+              {shelf.map(file => (
+                <TouchableOpacity
+                  key={file.id}
+                  style={styles.shelfItem}
+                  activeOpacity={0.7}
+                  onPress={() => onOpenFile(file)}
+                >
+                  <DocumentCover
+                    file={file}
+                    height={SHELF_COVER_HEIGHT}
+                    onShelf
+                  />
+                  <Text style={styles.shelfName} numberOfLines={2}>
+                    {file.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
-      <Text style={styles.sectionTitle}>This week</Text>
-      <View style={[styles.card, styles.week]}>
-        <View style={styles.weekSummary}>
-          <Text style={styles.streak}>
-            {streak > 0 ? `${streak}-day streak` : 'No streak yet'}
-          </Text>
-          <Text style={styles.totals}>
-            {plural(files.length, 'document')}, {finished} finished
-          </Text>
-        </View>
-        <View style={styles.days}>
-          {getWeekActivity(readingDays).map((active, i) => (
-            <View key={i} style={[styles.day, active && styles.dayActive]}>
-              <Text style={[styles.dayLabel, active && styles.dayLabelActive]}>
-                {WEEK_LABELS[i]}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    </ScrollView>
+        {files.length === 0 && (
+          <Text style={styles.empty}>Tap + to add your first document.</Text>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
-const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
+function CurrentDocument({
+  file,
+  onPress,
+}: {
+  file: LibraryFile;
+  onPress: () => void;
+}) {
+  const { styles } = useThemedStyles(makeStyles);
+  const percent = `${Math.round(file.progress * 100)}%` as const;
+  return (
+    <TouchableOpacity
+      style={styles.current}
+      activeOpacity={0.7}
+      onPress={onPress}
+    >
+      <DocumentCover file={file} height={134} onShelf />
+      <View style={styles.currentInfo}>
+        <Text style={styles.currentName} numberOfLines={3}>
+          {file.name}
+        </Text>
+        <Text style={styles.currentDetail}>
+          {file.type} · Opened {formatTimeAgo(file.lastOpenedAt!)}
+        </Text>
+        <View style={styles.progress}>
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: percent }]} />
+          </View>
+          <Text style={styles.currentDetail}>{percent}</Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { paddingHorizontal: spacing.lg },
+    content: { gap: spacing.xl, paddingBottom: spacing.xl },
+    section: { paddingHorizontal: spacing.lg },
+    inset: { paddingHorizontal: spacing.lg },
     sectionTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      marginBottom: spacing.md,
+      color: colors.textPrimary,
+    },
+    current: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+    currentInfo: { flex: 1, gap: spacing.xs },
+    currentName: {
+      fontSize: 17,
+      lineHeight: 23,
+      fontWeight: '700',
+      color: colors.textPrimary,
+    },
+    currentDetail: {
       fontSize: 13,
-      fontWeight: '600',
-      marginBottom: spacing.sm,
+      fontVariant: ['tabular-nums'],
       color: colors.textSecondary,
     },
-    card: {
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.xl,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.surface,
-    },
-    importRow: {
+    progress: {
       flexDirection: 'row',
-      gap: spacing.sm,
-      marginBottom: spacing.xl,
+      alignItems: 'center',
+      gap: spacing.md,
+      marginTop: spacing.sm,
     },
-    importButton: {
+    track: {
       flex: 1,
-      alignItems: 'center',
-      gap: 6,
-      paddingVertical: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.surface,
+      height: 5,
+      borderRadius: 3,
+      overflow: 'hidden',
+      backgroundColor: colors.border,
     },
-    importLabel: { fontSize: 12, fontWeight: '500', color: colors.textPrimary },
-    week: { paddingVertical: spacing.md, gap: spacing.md },
-    weekSummary: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
+    fill: { height: 5, backgroundColor: colors.primary },
+    shelf: { gap: spacing.lg, paddingHorizontal: spacing.lg },
+    shelfItem: { width: 92, gap: spacing.sm },
+    shelfName: {
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '500',
+      color: colors.textPrimary,
     },
-    streak: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-    totals: { fontSize: 13, color: colors.textSecondary },
-    days: { flexDirection: 'row', justifyContent: 'space-between' },
-    day: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      justifyContent: 'center',
-      alignItems: 'center',
-      backgroundColor: colors.recessed,
+    empty: {
+      paddingHorizontal: spacing.lg,
+      fontSize: 15,
+      color: colors.textSecondary,
     },
-    dayActive: { backgroundColor: colors.primary },
-    dayLabel: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-    dayLabelActive: { color: colors.onPrimary },
   });

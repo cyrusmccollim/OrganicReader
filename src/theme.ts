@@ -39,6 +39,10 @@ export function accentShade(accent: AccentColor, isDark: boolean): string {
   return isDark ? accent.value : accent.onLight;
 }
 
+/** The colour of growing things, whatever the accent. */
+export const leafGreen = (isDark: boolean) =>
+  accentShade(ACCENT_COLORS[0], isDark);
+
 /** The accent marks what can be pressed or is selected. Titles and text stay neutral. */
 export function buildTheme(
   isDark: boolean,

@@ -71,6 +71,8 @@ describe('editing', () => {
     expect(files.get(`${DOCS}/1.txt`)).toBe(TEXT);
     expect([...files.values()]).toContain('Edited copy.');
     await press('Close');
-    expect(isShown('2 documents, 0 finished')).toBe(true);
+    expect(isShown('My Book')).toBe(true);
+    expect(isShown('Continue reading')).toBe(true);
+    expect(isShown('Recent')).toBe(true);
   });
 });

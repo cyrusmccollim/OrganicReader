@@ -1,25 +1,47 @@
 import { dayKey } from './formatDate';
 
-/** The key of the day `offset` days from today. */
-function dayFromToday(offset: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return dayKey(date);
+/** The start of the day `offset` days from today. */
+function dayFromToday(offset: number): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
 }
 
-/** For each day of the current week, Monday first, whether anything was read. */
-export function getWeekActivity(readingDays: string[]): boolean[] {
-  const daysSinceMonday = (new Date().getDay() + 6) % 7;
-  return Array.from({ length: 7 }, (_, i) =>
-    readingDays.includes(dayFromToday(i - daysSinceMonday)),
-  );
+function previousDay(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  return dayKey(new Date(year, month - 1, day - 1));
 }
 
-/** Consecutive days with reading. Not having read yet today doesn't break it. */
-export function calculateStreak(readingDays: string[]): number {
-  const days = new Set(readingDays);
-  const readToday = days.has(dayFromToday(0));
-  let streak = readToday ? 1 : 0;
-  while (days.has(dayFromToday(-(readToday ? streak : streak + 1)))) streak++;
-  return streak;
+export interface ReadingDay {
+  date: Date;
+  /** How many days in a row had been read by then; 0 if nothing was read. */
+  streak: number;
+}
+
+export interface ReadingStats {
+  /** Consecutive days with reading. Not having read yet today doesn't break it. */
+  streak: number;
+  longestStreak: number;
+  hasReadToday: boolean;
+  /** The last seven days, ending today. */
+  recentDays: ReadingDay[];
+}
+
+export function getReadingStats(readingDays: string[]): ReadingStats {
+  const streaks = new Map<string, number>();
+  // Day keys sort chronologically as plain strings.
+  for (const key of [...new Set(readingDays)].sort()) {
+    streaks.set(key, (streaks.get(previousDay(key)) ?? 0) + 1);
+  }
+  const streakOn = (date: Date) => streaks.get(dayKey(date)) ?? 0;
+
+  const today = streakOn(dayFromToday(0));
+  return {
+    streak: today || streakOn(dayFromToday(-1)),
+    longestStreak: Math.max(0, ...streaks.values()),
+    hasReadToday: today > 0,
+    recentDays: Array.from({ length: 7 }, (_, i) => {
+      const date = dayFromToday(i - 6);
+      return { date, streak: streakOn(date) };
+    }),
+  };
 }
