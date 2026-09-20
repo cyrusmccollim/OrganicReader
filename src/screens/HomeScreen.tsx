@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Animated,
   ScrollView,
   StyleSheet,
   Text,
@@ -7,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Branches } from '../components/Branches';
 import { DocumentCover } from '../components/DocumentCover';
 import { StreakGarden } from '../components/StreakGarden';
 import { useLibrary } from '../context/LibraryContext';
@@ -31,6 +33,7 @@ export function HomeScreen({ onOpenFile }: Props) {
   const { styles } = useThemedStyles(makeStyles);
   const { files, readingDays } = useLibrary();
   const { top } = useSafeAreaInsets();
+  const [scrollY] = useState(() => new Animated.Value(0));
 
   // ISO timestamps sort chronologically as plain strings.
   const recent = [...files].sort((a, b) =>
@@ -43,9 +46,21 @@ export function HomeScreen({ onOpenFile }: Props) {
 
   return (
     <View style={[styles.container, { paddingTop: top }]}>
-      <ScrollView
+      <Animated.View
+        style={[
+          styles.branches,
+          { transform: [{ translateY: Animated.multiply(scrollY, -1) }] },
+        ]}
+      >
+        <Branches />
+      </Animated.View>
+      <Animated.ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true },
+        )}
       >
         <StreakGarden readingDays={readingDays} />
 
@@ -91,7 +106,7 @@ export function HomeScreen({ onOpenFile }: Props) {
         {files.length === 0 && (
           <Text style={styles.empty}>Tap + to add your first document.</Text>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }
@@ -133,6 +148,7 @@ function CurrentDocument({
 const makeStyles = ({ colors, spacing }: Theme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    branches: { position: 'absolute', top: 0, right: 0 },
     content: { gap: spacing.xl, paddingBottom: spacing.xl },
     section: { paddingHorizontal: spacing.lg },
     inset: { paddingHorizontal: spacing.lg },
