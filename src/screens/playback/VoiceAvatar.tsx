@@ -12,11 +12,7 @@ const MALE_CELLS = [0, 2, 4, 7, 9, 11];
 const FEMALE_CELLS = [1, 3, 5, 6, 8, 10];
 
 const FEMALE_NAMES = new Set(
-  (
-    'amanda elise priya olivia luna mei sophie clara alba jenny cori lada ' +
-    'olena mirka lili anna berta femke lotte gosia irina natia linh sita ' +
-    'paola eva kerstin'
-  ).split(' '),
+  'sarah lily jessica olivia emily mei natia sita'.split(' '),
 );
 
 /** Picks a silhouette that is always the same for a given voice. */

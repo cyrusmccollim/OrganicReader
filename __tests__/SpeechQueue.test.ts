@@ -1,5 +1,6 @@
 import { DeviceEventEmitter } from 'react-native';
 import { DEFAULT_AUTO_SKIP } from '../src/config/readerSettings';
+import { findModel } from '../src/config/ttsModels';
 import { SimpleAudio } from '../src/services/tts/SimpleAudio';
 import { SpeechQueue } from '../src/services/tts/SpeechQueue';
 import { segmentText } from '../src/services/tts/TextSegmenter';
@@ -16,6 +17,8 @@ const sentences = segmentText(
   DEFAULT_AUTO_SKIP,
 );
 
+const narrator = { voice: findModel('en'), langCode: 'en' };
+
 let spoken: string[];
 let queue: SpeechQueue;
 const listener = {
@@ -26,7 +29,7 @@ const listener = {
 const started = () => listener.onSentenceStart.mock.calls.map(([i]) => i);
 
 async function startAt(index: number) {
-  queue = new SpeechQueue(sentences, index, listener);
+  queue = new SpeechQueue(sentences, index, narrator, listener);
   await flush();
 }
 

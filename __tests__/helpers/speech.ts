@@ -1,14 +1,14 @@
 import { DeviceEventEmitter } from 'react-native';
 import RNFS from 'react-native-fs';
-import TTSManager from 'react-native-sherpa-onnx-offline-tts';
 import { act } from 'react-test-renderer';
+import { SpeechEngine } from '../../src/services/tts/TTSEngine';
 
 /** The in-memory filesystem's contents. See jest.setup.js. */
 export const files = (RNFS as unknown as { files: Map<string, string> }).files;
 
 /** Whether the voice engine was given a damaged file, which kills the real app. */
 export const engineCrashed = () =>
-  (TTSManager as unknown as { crashed: boolean }).crashed;
+  (SpeechEngine as unknown as { crashed: boolean }).crashed;
 
 /** A 44-byte WAV header, in base64, describing `durationMs` of audio. */
 export function wavHeader(durationMs: number): string {
@@ -21,7 +21,7 @@ export function wavHeader(durationMs: number): string {
 /** Makes the engine produce clips of `durationMs`, and records what it spoke. */
 export function fakeEngine(durationMs = 1000): string[] {
   const spoken: string[] = [];
-  (TTSManager.generateAndSave as jest.Mock).mockImplementation(
+  (SpeechEngine.synthesize as jest.Mock).mockImplementation(
     async (text: string, path: string) => {
       spoken.push(text);
       files.set(path, wavHeader(durationMs));

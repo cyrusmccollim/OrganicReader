@@ -23,7 +23,7 @@ import { useThemedStyles } from '../../ThemeContext';
 import { VoiceAvatar } from './VoiceAvatar';
 
 const ALL_LANGUAGES = 'All';
-const LANGUAGE_FILTERS = [ALL_LANGUAGES, ...LANGUAGES];
+const LANGUAGE_FILTERS = [ALL_LANGUAGES, ...Object.values(LANGUAGES).sort()];
 
 /** On shorter screens, like a phone on its side, fixed filters leave the list no room. */
 const MIN_HEIGHT_FOR_FIXED_FILTERS = 480;
@@ -34,13 +34,16 @@ function splitLabel(voiceLabel: string): [name: string, region?: string] {
   return [name, region];
 }
 
+const languagesOf = ({ langCodes }: TTSModelEntry) =>
+  langCodes.map(code => LANGUAGES[code]);
+
 function filterVoices(language: string, search: string): TTSModelEntry[] {
   const query = search.trim().toLowerCase();
   return ALL_MODELS.filter(
     voice =>
-      (language === ALL_LANGUAGES || voice.language === language) &&
-      [voice.voiceLabel, voice.language, voice.langCode].some(field =>
-        field.toLowerCase().includes(query),
+      (language === ALL_LANGUAGES || languagesOf(voice).includes(language)) &&
+      [voice.voiceLabel, ...languagesOf(voice), ...voice.langCodes].some(
+        field => field.toLowerCase().includes(query),
       ),
   );
 }
@@ -60,12 +63,16 @@ export function VoiceSheet({ visible, onClose }: Props) {
 
 function VoicePicker({ onDone }: { onDone: () => void }) {
   const { styles } = useThemedStyles(makeStyles);
-  const { voice: activeVoice, downloadedVoices, setVoice } = useTTS();
+  const { narrator, downloadedVoices, setVoice } = useTTS();
+  const activeVoice = narrator?.voice;
   const [search, setSearch] = useState('');
   const [language, setLanguage] = useState(
-    activeVoice?.language ?? ALL_LANGUAGES,
+    narrator ? LANGUAGES[narrator.langCode] : ALL_LANGUAGES,
   );
-  const voices = filterVoices(language, search);
+  // The current voice comes first, so it doesn't have to be searched for.
+  const voices = filterVoices(language, search).sort(
+    (a, b) => Number(b === activeVoice) - Number(a === activeVoice),
+  );
 
   const { height } = useWindowDimensions();
   const fixedFilters = height >= MIN_HEIGHT_FOR_FIXED_FILTERS;
@@ -107,7 +114,10 @@ function VoicePicker({ onDone }: { onDone: () => void }) {
                 isActive={voice === activeVoice}
                 isDownloaded={downloadedVoices.includes(voice)}
                 onPress={() => {
-                  setVoice(voice);
+                  setVoice(
+                    voice,
+                    voice.langCodes.find(code => LANGUAGES[code] === language),
+                  );
                   onDone();
                 }}
               />
@@ -138,7 +148,12 @@ function VoiceRow({
   const { colors } = theme;
 
   const [name, region] = splitLabel(voice.voiceLabel);
-  const details = [voice.language, region, isDownloaded && 'Downloaded'];
+  const languages = languagesOf(voice);
+  const details = [
+    languages.length === 1 ? languages[0] : `${languages.length} languages`,
+    region,
+    isDownloaded && 'Downloaded',
+  ];
 
   return (
     <TouchableOpacity

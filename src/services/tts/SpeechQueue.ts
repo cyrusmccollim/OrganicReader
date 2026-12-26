@@ -1,6 +1,6 @@
 import { SimpleAudio, onAudioComplete, onAudioError } from './SimpleAudio';
 import { Sentence } from './TextSegmenter';
-import { SpeechClip, deleteClip, synthesize } from './TTSEngine';
+import { Narrator, SpeechClip, deleteClip, synthesize } from './TTSEngine';
 
 interface QueuedClip extends SpeechClip {
   sentenceIndex: number;
@@ -41,6 +41,7 @@ export class SpeechQueue {
   constructor(
     private readonly sentences: Sentence[],
     startIndex: number,
+    private readonly narrator: Narrator,
     private readonly listener: SpeechQueueListener,
   ) {
     this.nextIndex = startIndex;
@@ -133,7 +134,10 @@ export class SpeechQueue {
         }
         if (this.disposed) return;
 
-        const clip = await synthesize(this.sentences[this.nextIndex].ttsText);
+        const clip = await synthesize(
+          this.sentences[this.nextIndex].ttsText,
+          this.narrator,
+        );
         if (this.disposed) {
           deleteClip(clip);
           return;

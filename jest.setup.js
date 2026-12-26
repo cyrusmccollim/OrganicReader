@@ -87,28 +87,28 @@ jest.mock('react-native-fs', () => {
 // The real engine kills the whole app when a voice file is missing or damaged,
 // which no JavaScript can catch. Here it throws, and marks the crash for tests.
 // A file is damaged when its contents start with "PARTIAL".
-jest.mock('react-native-sherpa-onnx-offline-tts', () => {
-  const { files } = require('react-native-fs');
-  const isIntact = path => {
-    const contents = [...files.keys()]
-      .filter(file => file === path || file.startsWith(`${path}/`))
-      .map(file => files.get(file));
-    return contents.length > 0 && !contents.some(c => c.startsWith('PARTIAL'));
-  };
-  const engine = {
-    crashed: false,
-    generateAndSave: jest.fn(),
-    initialize: jest.fn(async config => {
-      const { speakerId: _, ...paths } = JSON.parse(config);
-      const damaged = Object.values(paths).filter(p => p && !isIntact(p));
-      if (damaged.length > 0) {
-        engine.crashed = true;
-        throw new Error(`The app crashed loading ${damaged.join(', ')}`);
-      }
-    }),
-  };
-  return { __esModule: true, default: engine };
-});
+NativeModules.SpeechEngine = {
+  crashed: false,
+  synthesize: jest.fn(),
+  load: jest.fn(async (type, directory, espeakDirectory) => {
+    const { files } = require('react-native-fs');
+    const isIntact = path => {
+      const contents = [...files.keys()]
+        .filter(file => file === path || file.startsWith(`${path}/`))
+        .map(file => files.get(file));
+      return (
+        contents.length > 0 && !contents.some(c => c.startsWith('PARTIAL'))
+      );
+    };
+    const directories =
+      type === 'piper' ? [directory, espeakDirectory] : [directory];
+    const damaged = directories.filter(path => !isIntact(path));
+    if (damaged.length > 0) {
+      NativeModules.SpeechEngine.crashed = true;
+      throw new Error(`The app crashed loading ${damaged.join(', ')}`);
+    }
+  }),
+};
 jest.mock('react-native-zip-archive', () => ({ unzip: jest.fn() }));
 jest.mock('react-native-image-picker', () => ({
   launchImageLibrary: jest.fn(),

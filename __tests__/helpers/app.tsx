@@ -24,23 +24,16 @@ export const root = () => app.root;
 export const VOICE_DIR = `/docs/tts-models/${VOICE.voiceDirName}`;
 
 function installVoice() {
-  const espeak = '/docs/tts-models/espeak-ng-data';
-  files.set(`${espeak}/data`, '');
-  for (const path of [
-    `${VOICE_DIR}/${VOICE.modelOnnxName}`,
-    `${VOICE_DIR}/tokens.txt`,
-    espeak,
-  ]) {
-    if (path !== espeak) files.set(path, '');
-    files.set(`${path}.complete`, '');
-  }
+  files.set(`${VOICE_DIR}/vocoder.int8.onnx`, '');
+  files.set(`${VOICE_DIR}.complete`, '');
 }
 
 export async function launch({
   type = 'TXT' as DocumentType,
   progress = 0,
+  text = TEXT,
 } = {}) {
-  files.set(`${DOCS}/1.txt`, TEXT);
+  files.set(`${DOCS}/1.txt`, text);
   await AsyncStorage.setItem(
     StorageKeys.LIBRARY,
     JSON.stringify([

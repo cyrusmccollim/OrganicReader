@@ -1,6 +1,32 @@
+import { NativeModules } from 'react-native';
 import RNFS from 'react-native-fs';
-import TTSManager from 'react-native-sherpa-onnx-offline-tts';
 import { strToU8 } from 'fflate';
+import { TTSModelEntry } from '../../config/ttsModels';
+import { spellNumbers } from './spellNumbers';
+
+/** Implemented in SpeechEngineModule.kt. */
+interface NativeSpeechEngine {
+  /** Replaces the loaded model. A damaged file aborts the whole app. */
+  load(
+    type: TTSModelEntry['engine'],
+    directory: string,
+    espeakDirectory: string, // only read by Piper
+  ): Promise<void>;
+  /** Resolves to `path`. Waits for any earlier call to finish. */
+  synthesize(
+    text: string,
+    path: string,
+    voice: { speakerId: number; langCode: string },
+  ): Promise<string>;
+}
+
+export const SpeechEngine = NativeModules.SpeechEngine as NativeSpeechEngine;
+
+/** A voice, and which of its languages to speak. */
+export interface Narrator {
+  voice: TTSModelEntry;
+  langCode: string;
+}
 
 export interface SpeechClip {
   path: string;
@@ -23,15 +49,20 @@ export function parseWavDurationMs(headerBase64: string): number {
 }
 
 /**
- * Speaks `text` with the loaded voice into a temporary file, which the caller
- * must delete. Always at 1× speed; playback speed is applied by SimpleAudio.
+ * Speaks `text` into a temporary file, which the caller must delete. The
+ * narrator's model must be loaded. Always at 1× speed; playback speed is applied
+ * by SimpleAudio.
  */
-export async function synthesize(text: string): Promise<SpeechClip> {
+export async function synthesize(
+  text: string,
+  { voice, langCode }: Narrator,
+): Promise<SpeechClip> {
   await RNFS.mkdir(CLIP_DIR); // no-op when it already exists
-  const path: string = await TTSManager.generateAndSave(
-    text,
+  const path = await SpeechEngine.synthesize(
+    // Supertonic misreads digits; the other engines spell them out themselves.
+    voice.engine === 'supertonic' ? spellNumbers(text, langCode) : text,
     `${CLIP_DIR}/seg_${Date.now()}_${clipCount++}.wav`,
-    'wav',
+    { speakerId: voice.speakerId, langCode },
   );
   const header = await RNFS.read(path, WAV_HEADER_BYTES, 0, 'base64');
   return { path, durationMs: parseWavDurationMs(header) };

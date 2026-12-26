@@ -13,6 +13,7 @@ import {
   TTSModelEntry,
   findModel,
   modelKey,
+  speaks,
 } from '../config/ttsModels';
 import { StorageKeys } from '../services/StorageKeys';
 import { detectLanguage } from '../services/tts/LanguageDetector';
@@ -20,6 +21,7 @@ import {
   cancelActiveDownload,
   ensureModel,
   listDownloadedModels,
+  removeUnusedFiles,
 } from '../services/tts/ModelRegistry';
 import {
   EMPTY_SCRIPT,
@@ -31,6 +33,7 @@ import {
 import { SimpleAudio, onAudioProgress } from '../services/tts/SimpleAudio';
 import { SpeechQueue } from '../services/tts/SpeechQueue';
 import { segmentText } from '../services/tts/TextSegmenter';
+import { Narrator } from '../services/tts/TTSEngine';
 import { useReaderSettings } from './ReaderSettingsContext';
 
 export type TTSStatus =
@@ -61,7 +64,8 @@ interface TTSContextType {
   position: number | null;
   /** Estimated length of the whole document at 1× speed; 0 until known. */
   totalMs: number;
-  voice: TTSModelEntry | null;
+  /** Who reads the open document, and in which language. */
+  narrator: Narrator | null;
   downloadedVoices: TTSModelEntry[];
   /**
    * Identity is stable, so it is safe as an effect dependency. That matters: an
@@ -75,7 +79,11 @@ interface TTSContextType {
   seekToFraction: (fraction: number) => void;
   seekToSentence: (index: number) => void;
   jumpSeconds: (seconds: number) => void;
-  setVoice: (voice: TTSModelEntry) => void;
+  /**
+   * Changes the preferred voice, and reads the open document with it. Pass
+   * `langCode` to correct the document's detected language.
+   */
+  setVoice: (voice: TTSModelEntry, langCode?: string) => void;
   cancelDownload: () => void;
   dismissError: () => void;
 }
@@ -92,7 +100,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
   const [script, setScript] = useState(EMPTY_SCRIPT);
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const [msPerChar, setMsPerChar] = useState(0);
-  const [voice, setActiveVoice] = useState<TTSModelEntry | null>(null);
+  const [narrator, setNarrator] = useState<Narrator | null>(null);
   const [downloadedVoices, setDownloadedVoices] = useState<TTSModelEntry[]>([]);
 
   const queueRef = useRef<SpeechQueue | null>(null);
@@ -116,6 +124,9 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshDownloadedVoices();
+    removeUnusedFiles().catch(e =>
+      console.warn('Removing unused voices failed:', e),
+    );
     AsyncStorage.getItem(StorageKeys.LAST_VOICE)
       .then(key => {
         preferredVoiceRef.current ??=
@@ -151,26 +162,24 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     setStatus({ kind: 'idle' });
   }, [stopSpeaking]);
 
-  const openDocument = useCallback(
-    async (text: string) => {
+  const prepare = useCallback(
+    async (text: string, newNarrator: Narrator) => {
       reset();
       const session = sessionRef.current;
       const isCurrent = () => session === sessionRef.current;
 
       const sentences = segmentText(text, autoSkipRef.current);
-      const entry =
-        preferredVoiceRef.current ?? findModel(detectLanguage(text));
       setScript({ text, sentences });
-      setActiveVoice(entry);
+      setNarrator(newNarrator);
       if (sentences.length === 0) return;
 
       setStatus({ kind: 'loading' });
       try {
-        await ensureModel(entry, fraction => {
+        await ensureModel(newNarrator.voice, fraction => {
           if (!isCurrent()) return;
           setStatus({
             kind: 'downloading',
-            voiceLabel: entry.voiceLabel,
+            voiceLabel: newNarrator.voice.voiceLabel,
             fraction,
           });
         });
@@ -190,14 +199,31 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     [reset, refreshDownloadedVoices],
   );
 
+  const openDocument = useCallback(
+    (text: string) => {
+      const detected = detectLanguage(text);
+      const preferred = preferredVoiceRef.current;
+      const voice =
+        preferred && speaks(preferred, detected)
+          ? preferred
+          : findModel(detected);
+      prepare(text, {
+        voice,
+        langCode: speaks(voice, detected) ? detected : 'en',
+      });
+    },
+    [prepare],
+  );
+
   const speakFrom = useCallback(
     (index: number) => {
+      if (!narrator) return;
       stopSpeaking();
       positionMsRef.current = 0;
       setCursor({ index, positionMs: 0, durationMs: null });
       setStatus({ kind: 'buffering' });
 
-      queueRef.current = new SpeechQueue(script.sentences, index, {
+      queueRef.current = new SpeechQueue(script.sentences, index, narrator, {
         onSentenceStart: (sentenceIndex, durationMs, positionMs) => {
           durationsRef.current.set(sentenceIndex, durationMs);
           positionMsRef.current = positionMs;
@@ -226,7 +252,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
         },
       });
     },
-    [script, stopSpeaking],
+    [script, narrator, stopSpeaking],
   );
 
   const seekToSentence = useCallback(
@@ -247,7 +273,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
       case 'idle':
       case 'error':
         // The voice never loaded; try again.
-        if (script.text) openDocument(script.text);
+        if (narrator && script.text) prepare(script.text, narrator);
         break;
       case 'paused':
         // Status first: resuming after the last clip finishes immediately.
@@ -284,12 +310,17 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const setVoice = (entry: TTSModelEntry) => {
-    preferredVoiceRef.current = entry;
-    AsyncStorage.setItem(StorageKeys.LAST_VOICE, modelKey(entry)).catch(e =>
+  const setVoice = (voice: TTSModelEntry, langCode?: string) => {
+    preferredVoiceRef.current = voice;
+    AsyncStorage.setItem(StorageKeys.LAST_VOICE, modelKey(voice)).catch(e =>
       console.warn('Saving the last voice failed:', e),
     );
-    if (script.text) openDocument(script.text);
+    if (!script.text) return;
+    const language =
+      [langCode, narrator?.langCode].find(
+        code => code && speaks(voice, code),
+      ) ?? voice.langCodes[0];
+    prepare(script.text, { voice, langCode: language });
   };
 
   const cancelDownload = () => {
@@ -318,7 +349,7 @@ export function TTSProvider({ children }: { children: React.ReactNode }) {
         cursor,
         position,
         totalMs: Math.round(msPerChar * ttsLength),
-        voice,
+        narrator,
         downloadedVoices,
         openDocument,
         closeDocument: reset,

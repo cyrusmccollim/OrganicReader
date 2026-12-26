@@ -1,70 +1,41 @@
-/** Downloads voice models and loads them into the native TTS engine. */
+/** Downloads voice models and loads them into the native speech engine. */
 import RNFS from 'react-native-fs';
 import { unzip } from 'react-native-zip-archive';
-import TTSManager from 'react-native-sherpa-onnx-offline-tts';
 import {
   ALL_MODELS,
-  ESPEAK_ZIP_URL,
   TTSModelEntry,
-  dictZipUrl,
-  modelFileUrl,
-  modelKey,
+  VOICE_RELEASE,
 } from '../../config/ttsModels';
+import { SpeechEngine } from './TTSEngine';
 
 const MODELS_DIR = `${RNFS.DocumentDirectoryPath}/tts-models`;
-const ESPEAK_DIR = `${MODELS_DIR}/espeak-ng-data`;
+/** Pronunciation data that all Piper voices share. */
+const ESPEAK = 'espeak-ng-data';
 
-/** Something a voice needs on disk: a file, or a directory shipped as a zip. */
+/** A directory that a voice needs, published as a zip that contains it. */
 interface Asset {
-  kind: 'file' | 'zippedDirectory';
   url: string;
   path: string;
-  /** Anything smaller is an error page, not the asset. */
-  minBytes: number;
   /** Approximate share of the voice's total download size. */
   weight: number;
 }
 
+/** Anything smaller is an error page, not a zip of voice files. */
+const MIN_ZIP_BYTES = 500_000;
+
 type ProgressListener = (fraction: number) => void;
 
-function assetPath(entry: TTSModelEntry, name: string): string {
-  return `${MODELS_DIR}/${entry.voiceDirName}/${name}`;
+function assetNamed(name: string, weight: number): Asset {
+  return {
+    url: `${VOICE_RELEASE}/${name}.zip`,
+    path: `${MODELS_DIR}/${name}`,
+    weight,
+  };
 }
 
-function assetsFor(entry: TTSModelEntry): Asset[] {
-  const file = (name: string, minBytes: number, weight: number): Asset => ({
-    kind: 'file',
-    url: modelFileUrl(entry, name),
-    path: assetPath(entry, name),
-    minBytes,
-    weight,
-  });
-
-  const assets = [
-    file(entry.modelOnnxName, 1_000_000, 85),
-    file('tokens.txt', 100, 3),
-  ];
-  if (entry.engine === 'piper') {
-    assets.push({
-      kind: 'zippedDirectory',
-      url: ESPEAK_ZIP_URL,
-      path: ESPEAK_DIR,
-      minBytes: 500_000,
-      weight: 12,
-    });
-  }
-  if (entry.lexiconName) assets.push(file(entry.lexiconName, 1_000, 2));
-  for (const name of entry.extraFiles ?? []) assets.push(file(name, 100, 1));
-  if (entry.dictDirName) {
-    assets.push({
-      kind: 'zippedDirectory',
-      url: dictZipUrl(entry),
-      path: assetPath(entry, entry.dictDirName),
-      minBytes: 1_000,
-      weight: 2,
-    });
-  }
-  return assets;
+function assetsFor({ engine, voiceDirName }: TTSModelEntry): Asset[] {
+  const model = assetNamed(voiceDirName, 90);
+  return engine === 'piper' ? [model, assetNamed(ESPEAK, 10)] : [model];
 }
 
 /**
@@ -95,22 +66,38 @@ function remove(path: string): Promise<void> {
   return RNFS.unlink(path).catch(() => {}); // usually just absent
 }
 
-/**
- * Hugging Face answers small files with a relative redirect, which
- * react-native-fs can't follow on Android. fetch can, so it finds the final URL.
- */
-async function resolveRedirects(url: string): Promise<string> {
-  try {
-    const response = await fetch(url, { method: 'HEAD' });
-    return response.ok && response.url ? response.url : url;
-  } catch {
-    return url;
+/** Settles when removeUnusedFiles is done, so that it can't delete a download. */
+let cleanup: Promise<void> = Promise.resolve();
+
+async function deleteUnusedFiles(): Promise<void> {
+  if (!(await RNFS.exists(MODELS_DIR))) return;
+  const used = new Set<string>();
+  for (const asset of ALL_MODELS.flatMap(assetsFor)) {
+    if (await isInstalled(asset)) {
+      used.add(asset.path).add(completionMarker(asset));
+    }
   }
+  for (const { name } of await RNFS.readDir(MODELS_DIR)) {
+    const path = `${MODELS_DIR}/${name}`;
+    if (!used.has(path)) await remove(path);
+  }
+}
+
+/**
+ * Frees the space taken by voices that the app no longer offers and by installs
+ * that never finished. Does nothing during an install.
+ */
+export function removeUnusedFiles(): Promise<void> {
+  if (activeJob) return Promise.resolve();
+  const task = deleteUnusedFiles();
+  cleanup = task.catch(() => {}); // reported to the caller
+  return task;
 }
 
 /** One ensureModel call. At most one runs at a time; a newer one replaces it. */
 class InstallJob {
-  readonly key: string;
+  /** Speakers that share a model also share its install. */
+  readonly model: string;
   readonly done: Promise<void>;
   private cancelled = false;
   private downloadId: number | null = null;
@@ -120,7 +107,7 @@ class InstallJob {
     public onProgress: ProgressListener,
     previous: InstallJob | null,
   ) {
-    this.key = modelKey(entry);
+    this.model = entry.voiceDirName;
     this.done = this.run(entry, previous);
   }
 
@@ -132,6 +119,7 @@ class InstallJob {
   private async run(entry: TTSModelEntry, previous: InstallJob | null) {
     previous?.cancel();
     await previous?.done.catch(() => {}); // reported to its own caller
+    await cleanup;
 
     const missing = await missingAssets(entry);
     const totalWeight = missing.reduce((sum, { weight }) => sum + weight, 0);
@@ -148,20 +136,15 @@ class InstallJob {
   }
 
   private async install(asset: Asset, onProgress: ProgressListener) {
-    const directory = asset.path.slice(0, asset.path.lastIndexOf('/'));
     const download = `${asset.path}.part`;
-    await RNFS.mkdir(directory);
+    await RNFS.mkdir(MODELS_DIR);
 
     try {
       await this.download(asset, download, onProgress);
       await remove(asset.path); // incomplete, or it wouldn't be installed again
-      if (asset.kind === 'zippedDirectory') {
-        await unzip(download, directory);
-        if (!(await RNFS.exists(asset.path))) {
-          throw new Error(`${asset.url} did not contain ${asset.path}`);
-        }
-      } else {
-        await RNFS.moveFile(download, asset.path);
+      await unzip(download, MODELS_DIR);
+      if (!(await RNFS.exists(asset.path))) {
+        throw new Error(`${asset.url} did not contain ${asset.path}`);
       }
       await RNFS.writeFile(completionMarker(asset), '', 'utf8');
     } finally {
@@ -170,18 +153,16 @@ class InstallJob {
   }
 
   private async download(
-    { url, minBytes }: Asset,
+    { url }: Asset,
     toFile: string,
     onProgress: ProgressListener,
   ) {
     this.throwIfCancelled();
     onProgress(0);
-    const fromUrl = await resolveRedirects(url);
-    this.throwIfCancelled();
 
     let expectedSize = 0; // unknown for some servers
     const { jobId, promise } = RNFS.downloadFile({
-      fromUrl,
+      fromUrl: url,
       toFile,
       progressInterval: 500,
       connectionTimeout: 30_000,
@@ -203,7 +184,7 @@ class InstallJob {
       throw new Error(`HTTP ${statusCode} fetching ${url}`);
     }
     const { size } = await RNFS.stat(toFile);
-    if (size < minBytes) {
+    if (size < MIN_ZIP_BYTES) {
       throw new Error(`Download too small (${size} bytes) for ${url}`);
     }
     if (size < expectedSize) {
@@ -219,38 +200,31 @@ class InstallJob {
 }
 
 let activeJob: InstallJob | null = null;
-let loadedKey: string | null = null;
+let loadedModel: string | null = null;
 
 async function loadIntoEngine(entry: TTSModelEntry): Promise<void> {
-  const key = modelKey(entry);
-  if (loadedKey === key) return;
+  if (loadedModel === entry.voiceDirName) return;
 
-  const optionalPath = (name?: string) => (name ? assetPath(entry, name) : '');
-  loadedKey = null;
-  await TTSManager.initialize(
-    JSON.stringify({
-      modelPath: assetPath(entry, entry.modelOnnxName),
-      tokensPath: assetPath(entry, 'tokens.txt'),
-      dataDirPath: entry.engine === 'piper' ? ESPEAK_DIR : '',
-      lexiconPath: optionalPath(entry.lexiconName),
-      dictDirPath: optionalPath(entry.dictDirName),
-      speakerId: entry.speakerId,
-    }),
+  loadedModel = null;
+  await SpeechEngine.load(
+    entry.engine,
+    `${MODELS_DIR}/${entry.voiceDirName}`,
+    `${MODELS_DIR}/${ESPEAK}`,
   );
-  loadedKey = key;
+  loadedModel = entry.voiceDirName;
 }
 
 /**
- * Makes `entry` the engine's voice, downloading whatever is missing first.
+ * Loads the model that `entry` needs, downloading whatever is missing first.
  * `onProgress` is only called when there is something to download. Asking for
- * the voice that is already being installed joins that install; asking for a
+ * the model that is already being installed joins that install; asking for a
  * different one cancels it.
  */
 export async function ensureModel(
   entry: TTSModelEntry,
   onProgress: ProgressListener,
 ): Promise<void> {
-  if (activeJob?.key === modelKey(entry)) {
+  if (activeJob?.model === entry.voiceDirName) {
     activeJob.onProgress = onProgress;
     return activeJob.done;
   }
