@@ -183,7 +183,8 @@ function pushDocuments() {
 // ── Steps ────────────────────────────────────────────────────────────────────
 
 async function openFromFiles(name) {
-  await tap('Files');
+  await tap('Add document');
+  await tap('Choose a file');
   await tap('Show roots');
   await tap('Downloads');
   await tap(name);
@@ -192,7 +193,7 @@ async function openFromFiles(name) {
 /** A length in minutes only appears once the engine has produced audio. */
 async function play() {
   await waitFor(/^In this test we open/);
-  await tap('Play', 180);
+  await tap('Play', 300); // the first voice is a large download
   await waitFor(/^\d+:\d\d$/);
 }
 
@@ -232,7 +233,7 @@ async function main() {
     const abi = shell('getprop ro.product.cpu.abi');
     const { status } = spawnSync(
       process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew',
-      ['assembleRelease', `-PreactNativeArchitectures=${abi}`, '-q'],
+      [':app:assembleRelease', `-PreactNativeArchitectures=${abi}`, '-q'],
       { cwd: path.join(ROOT, 'android'), stdio: 'inherit', shell: true },
     );
     if (status !== 0) throw new Error('The build failed.');
