@@ -3,12 +3,20 @@ const ARABIC = /[\u0600-\u06FF]/;
 const CJK = /[\u4E00-\u9FFF\u3400-\u4DBF]/;
 const HIRAGANA_KATAKANA = /[\u3040-\u30FF]/;
 const HANGUL = /[\uAC00-\uD7AF\u1100-\u11FF]/;
+const DEVANAGARI = /[\u0900-\u097F]/;
 const GEORGIAN = /[\u10D0-\u10FF]/;
 const THAI = /[\u0E00-\u0E7F]/;
 
 // Ukrainian-specific Cyrillic characters not used in Russian
 // і (U+0456), ї (U+0457), є (U+0454), ґ (U+0491)
 const UKRAINIAN_MARKERS = /[\u0456\u0457\u0454\u0491]/;
+
+// Common words that tell the two Devanagari languages apart
+const NEPALI_WORDS = /छ|हरू|लाई|गर्न|भएको|को |मा /g;
+const HINDI_WORDS = /है|हैं|में|का |की |के |और|था/g;
+
+// Letters with a tone mark on top of another accent, or a dot below
+const VIETNAMESE = /[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gi;
 
 // Common function words per language - we check the most frequent ones
 // Includes words that other lists share with English, so that they cancel out.
@@ -41,6 +49,15 @@ const NO_WORDS =
 const CS_WORDS =
   /\b(je|na|se|to|ve|ale|pro|jak|jsou|být|být|jeho|její|jejich|také|který|která|které|nebo|jako|než|více|při|do|ze|za)\b/gi;
 
+const SK_WORDS =
+  /\b(je|na|sa|to|ale|do|za|od|po|pri|pre|ako|aby|som|bol|bola|boli|bolo|nie|alebo|jeho|jej|ich|ktor|tak|keby|lebo)\b/gi;
+const RO_WORDS =
+  /\b(este|sunt|pentru|care|din|mai|fost|acest|aceasta|cu|pe|nu|la|un|al|ale|lui|sau|dar|cum|foarte|despre|prin|ei|el|am|au|de)\b/gi;
+const HU_WORDS =
+  /\b(az|egy|hogy|nem|volt|meg|csak|vagy|mint|ez|azt|van|ha|sem|mert|amely|amikor|ki|el|ezt|lesz|minden|pedig|akkor|itt|ott)\b/gi;
+const CA_WORDS =
+  /\b(els|les|amb|per|que|una|del|dels|aquest|aquesta|molt|com|la|el|al|de|i|no|un|seva|seu|ha|hi|quan|tot|tots|ell|ella|perqu|nosaltres)\b/gi;
+
 function countMatches(text: string, re: RegExp): number {
   return (text.match(re) ?? []).length;
 }
@@ -50,6 +67,11 @@ export function detectLanguage(text: string): string {
 
   if (GEORGIAN.test(sample)) return 'ka';
   if (THAI.test(sample)) return 'th';
+  if (DEVANAGARI.test(sample)) {
+    const isNepali =
+      countMatches(sample, NEPALI_WORDS) > countMatches(sample, HINDI_WORDS);
+    return isNepali ? 'ne' : 'hi';
+  }
 
   if (CYRILLIC.test(sample)) {
     // Check for Ukrainian-specific characters before defaulting to Russian
@@ -61,6 +83,8 @@ export function detectLanguage(text: string): string {
   if (HIRAGANA_KATAKANA.test(sample)) return 'ja';
   if (HANGUL.test(sample)) return 'ko';
   if (CJK.test(sample)) return 'zh';
+
+  if (countMatches(sample, VIETNAMESE) >= 5) return 'vi';
 
   // Latin-based language scoring
   const scores: Record<string, number> = {
@@ -77,6 +101,10 @@ export function detectLanguage(text: string): string {
     fi: countMatches(sample, FI_WORDS),
     no: countMatches(sample, NO_WORDS),
     cs: countMatches(sample, CS_WORDS),
+    sk: countMatches(sample, SK_WORDS),
+    ro: countMatches(sample, RO_WORDS),
+    hu: countMatches(sample, HU_WORDS),
+    ca: countMatches(sample, CA_WORDS),
   };
 
   const best = Object.entries(scores).reduce(
