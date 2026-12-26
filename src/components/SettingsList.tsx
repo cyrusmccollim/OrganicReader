@@ -116,7 +116,7 @@ const makeStyles = ({ colors, spacing, borderRadius }: Theme) =>
     },
     cardInset: { backgroundColor: colors.recessed },
     separator: {
-      height: StyleSheet.hairlineWidth,
+      height: 1,
       backgroundColor: colors.border,
       marginLeft: 14,
     },

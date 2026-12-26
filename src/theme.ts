@@ -13,11 +13,11 @@ export type AccentColor = (typeof ACCENT_COLORS)[number];
 const DARK = {
   background: '#0d0d0d',
   /** Wells inside a surface: inputs, tracks. */
-  recessed: '#080808',
+  recessed: '#131313',
   surface: '#1c1c1c',
   textPrimary: '#f0f0f0',
   textSecondary: '#969696',
-  border: '#2d2d2d',
+  border: '#383838',
   danger: '#e86a6a',
   onPrimary: '#0d0d0d',
 };
@@ -26,11 +26,11 @@ export type Palette = typeof DARK;
 
 const LIGHT: Palette = {
   background: '#f5f5f5',
-  recessed: '#ebebeb',
+  recessed: '#f5f5f5',
   surface: '#ffffff',
   textPrimary: '#1a1a1a',
   textSecondary: '#606060',
-  border: '#dedede',
+  border: '#d4d4d4',
   danger: '#b53434',
   onPrimary: '#ffffff',
 };

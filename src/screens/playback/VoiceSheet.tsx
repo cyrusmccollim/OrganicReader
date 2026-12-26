@@ -193,7 +193,7 @@ const makeStyles = ({ colors }: Theme) =>
       padding: 14,
     },
     voiceSeparated: {
-      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopWidth: 1,
       borderTopColor: colors.border,
     },
     voiceInfo: { flex: 1 },

@@ -48,7 +48,7 @@ const makeStyles = ({ colors, spacing }: Theme) =>
       minHeight: 52,
     },
     separated: {
-      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopWidth: 1,
       borderTopColor: colors.border,
     },
     label: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
