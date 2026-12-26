@@ -32,5 +32,17 @@ allprojects {
             url "$rootDir/../node_modules/jsc-android/dist"
         }
         mavenLocal()
+
+        // The speech engine is only published as a GitHub release.
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    url "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+                    patternLayout { artifact "v[revision]/[module]-[revision].[ext]" }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule("com.k2fsa", "sherpa-onnx") }
+        }
     }
 }

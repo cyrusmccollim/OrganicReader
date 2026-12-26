@@ -124,6 +124,9 @@ dependencies {
     // PDF text extraction (Tom Roush's PDFBox Android port)
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
+    // The speech engine. 2.x drops the Piper voices that some languages rely on.
+    implementation("com.k2fsa:sherpa-onnx:1.13.8@aar")
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {
