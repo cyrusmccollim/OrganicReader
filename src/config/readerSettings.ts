@@ -100,15 +100,15 @@ export const READER_PALETTES: Record<ReaderTheme, ReaderPalette> = {
   },
   organic: {
     label: 'Organic',
-    isDark: true,
+    isDark: false,
     colors: {
-      background: '#0d1a0e',
-      textPrimary: '#c4d8b4',
-      textSecondary: '#8fa585',
-      surface: '#162617',
-      recessed: '#0a150b',
-      border: '#294029',
+      background: '#e6f0dc',
+      textPrimary: '#1f3d23',
+      textSecondary: '#4a6549',
+      surface: '#f3f8ed',
+      recessed: '#e6f0dc',
+      border: '#c3d6b5',
     },
-    highlight: 'rgba(100, 200, 100, 0.40)',
+    highlight: 'rgba(86, 145, 74, 0.32)',
   },
 };

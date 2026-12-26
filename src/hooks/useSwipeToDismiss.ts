@@ -1,14 +1,25 @@
-import { useRef } from 'react';
-import { Animated, PanResponder } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Dimensions, Easing, PanResponder } from 'react-native';
 import { useLatest } from './useLatest';
 
 const DISMISS_THRESHOLD = 100;
-const OFFSCREEN_Y = 700;
+const OPEN_MS = 280;
+const CLOSE_MS = 200;
+const offscreenY = () => Dimensions.get('window').height;
 
-/** Drag-down-to-close. Apply `translateY` to the sheet and spread `panHandlers`. */
+/** Slides up on mounting, and drags down to close. Apply `translateY` to the sheet and spread `panHandlers`. */
 export function useSwipeToDismiss(onDismiss: () => void) {
   const latestOnDismiss = useLatest(onDismiss);
-  const translateY = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(offscreenY())).current;
+
+  useEffect(() => {
+    Animated.timing(translateY, {
+      toValue: 0,
+      duration: OPEN_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [translateY]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -31,14 +42,10 @@ export function useSwipeToDismiss(onDismiss: () => void) {
 
   function slideAway() {
     Animated.timing(translateY, {
-      toValue: OFFSCREEN_Y,
-      duration: 200,
+      toValue: offscreenY(),
+      duration: CLOSE_MS,
       useNativeDriver: true,
-    }).start(() => {
-      latestOnDismiss.current();
-      // Reset for the next opening, once the modal has actually been hidden.
-      setTimeout(() => translateY.setValue(0), 50);
-    });
+    }).start(() => latestOnDismiss.current());
   }
 
   return { translateY, panHandlers: panResponder.panHandlers };

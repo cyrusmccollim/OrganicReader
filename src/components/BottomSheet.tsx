@@ -30,13 +30,32 @@ interface Props {
   children: React.ReactNode;
 }
 
-export function BottomSheet({
-  visible,
+export function BottomSheet({ visible, onClose, ...sheet }: Props) {
+  const { styles } = useThemedStyles(makeStyles);
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      // Dims the whole screen, system bars included.
+      statusBarTranslucent
+      navigationBarTranslucent
+      // The backdrop fades in, while the sheet slides up by itself.
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Sheet onClose={onClose} {...sheet} />
+      </Pressable>
+    </Modal>
+  );
+}
+
+function Sheet({
   onClose,
   title,
   fill = false,
   children,
-}: Props) {
+}: Omit<Props, 'visible'>) {
   const { styles } = useThemedStyles(makeStyles);
   const { top, bottom } = useSafeAreaInsets();
   const { translateY, panHandlers } = useSwipeToDismiss(onClose);
@@ -48,50 +67,35 @@ export function BottomSheet({
   const swipeAnywhere = !fill && !overflows;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      // Dims the whole screen, system bars included.
-      statusBarTranslucent
-      navigationBarTranslucent
-      animationType="slide"
-      onRequestClose={onClose}
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[styles.container, { paddingTop: top }]}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <KeyboardAvoidingView
-          behavior="padding"
-          style={[styles.container, { paddingTop: top }]}
-        >
-          <PopupSurface
-            fill={fill}
-            style={[
-              styles.sheet,
-              { paddingBottom: bottom + 16, transform: [{ translateY }] },
-            ]}
-            {...(swipeAnywhere && panHandlers)}
+      <PopupSurface
+        fill={fill}
+        style={[
+          styles.sheet,
+          { paddingBottom: bottom + 16, transform: [{ translateY }] },
+        ]}
+        {...(swipeAnywhere && panHandlers)}
+      >
+        <View style={styles.handleArea} {...(!swipeAnywhere && panHandlers)}>
+          <View style={styles.handle} />
+        </View>
+        {title !== undefined && <Text style={styles.title}>{title}</Text>}
+        {fill ? (
+          children
+        ) : (
+          <ScrollView
+            scrollEnabled={overflows}
+            onLayout={e => setViewHeight(e.nativeEvent.layout.height)}
+            onContentSizeChange={(_, height) => setContentHeight(height)}
           >
-            <View
-              style={styles.handleArea}
-              {...(!swipeAnywhere && panHandlers)}
-            >
-              <View style={styles.handle} />
-            </View>
-            {title !== undefined && <Text style={styles.title}>{title}</Text>}
-            {fill ? (
-              children
-            ) : (
-              <ScrollView
-                scrollEnabled={overflows}
-                onLayout={e => setViewHeight(e.nativeEvent.layout.height)}
-                onContentSizeChange={(_, height) => setContentHeight(height)}
-              >
-                {children}
-              </ScrollView>
-            )}
-          </PopupSurface>
-        </KeyboardAvoidingView>
-      </Pressable>
-    </Modal>
+            {children}
+          </ScrollView>
+        )}
+      </PopupSurface>
+    </KeyboardAvoidingView>
   );
 }
 
